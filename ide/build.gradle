@@ -23,8 +23,9 @@ android {
         applicationId 'com.example.pocketandroidide'
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName '0.3.0-alpha.1'
+        versionCode 6
+        versionName '0.4.2-m2'
+        testInstrumentationRunner 'com.example.pocketpythonide.EmbeddedSmoke'
         ndk { abiFilters 'arm64-v8a' }
     }
     compileOptions {
@@ -36,4 +37,5 @@ android {
 dependencies {
     implementation project(':workbench')
     implementation project(':pack-sdk')
+    implementation project(':esp32-core')
 }

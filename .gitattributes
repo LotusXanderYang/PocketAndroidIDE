@@ -6,3 +6,7 @@ gradlew text eol=lf
 *.gradle text eol=lf
 *.xml text eol=lf
 *.json text eol=lf
+
+# Preserve upstream license text and unified-patch context verbatim.
+*.patch -whitespace
+packs/arduino-esp32/src/main/assets/licenses/** -whitespace

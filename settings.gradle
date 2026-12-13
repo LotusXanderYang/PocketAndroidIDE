@@ -27,3 +27,5 @@ include ':packs:python-library-template'
 include ':packs:numpy-library'
 
 include ':packs:matplotlib-library'
+include ':esp32-probe'
+include ':esp32-core', ':embedded-pack-base', ':packs:arduino-esp32', ':embedded-probe'

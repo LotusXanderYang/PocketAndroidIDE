@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "packId": "org.pocketide.embeddedfixture",
+  "version": "0.1.0-test",
+  "minHostVersion": "0.2.0-alpha.1",
+  "minSdk": 26,
+  "supportedAbis": ["x86_64", "arm64-v8a"],
+  "languageIds": ["embedded-fixture"],
+  "extensions": [".cpp"],
+  "capabilities": ["initialize", "cancel", "embeddedBuild"],
+  "entryService": "org.pocketide.embeddedfixture.FixtureService",
+  "testOnly": true,
+  "embeddedWorkspace": {
+    "protocolVersion": 1,
+    "profileId": "esp32s3-arduino-3.0.7-usbotg-4m",
+    "firmwareFormat": "esp32s3-merged-v1",
+    "service": "org.pocketide.embeddedfixture.FixtureService"
+  },
+  "source": "https://github.com/LotusXanderYang/PocketAndroidIDE",
+  "license": "MIT (fixture)",
+  "dependencies": [],
+  "selfTests": {
+    "initialize": {"expectStatus":"ok", "expectOutput":"Arduino"},
+    "cancel": {"operation":"testWait"},
+    "embeddedBuild": {"source":"void setup() {}\nvoid loop() {}\n"}
+  }
+}

@@ -469,6 +469,9 @@ final class DebugPanel {
         commands.shutdown();
         worker.shutdown();
     }
+    void stopForWorkspaceChange() {
+        if (active()) { closing=true; commands.execute(() -> stop(false)); }
+    }
 
     private void updateControls() {
         boolean ready = dap != null && !connecting && !closing && !stopping;

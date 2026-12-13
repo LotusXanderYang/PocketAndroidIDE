@@ -1,0 +1,23 @@
+--- a/gcc/system.h
++++ b/gcc/system.h
+@@ -203,10 +203,6 @@
+ #endif
+ #endif
+ 
+-/* There are an extraordinary number of issues with <ctype.h>.
+-   The last straw is that it varies with the locale.  Use libiberty's
+-   replacement instead.  */
+-#include "safe-ctype.h"
+ 
+ #include <sys/types.h>
+ 
+@@ -244,6 +240,9 @@
+ # include <utility>
+ # include <type_traits>
+ #endif
++
++/* Include standard C++ headers before poisoning ctype names for libc++.  */
++#include "safe-ctype.h"
+ 
+ /* Some of glibc's string inlines cause warnings.  Plus we'd rather
+    rely on (and therefore test) GCC's string builtins.  */

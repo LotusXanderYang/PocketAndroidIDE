@@ -14,6 +14,50 @@ import java.util.List;
 public final class IdeActivity extends WorkbenchActivity {
     private PackRegistry packs;
     private DebugPanel debugPanel;
+    private EmbeddedPanel embeddedPanel;
+    private Thread packValidationThread;
+    private volatile boolean validationStopped;
+    private PackRegistry.Descriptor embeddedPack() {
+        PackRegistry.Descriptor pack=registry().enabled();
+        return EmbeddedProfile.declared(pack)&&registry().verified(org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY)?pack:null;
+    }
+    @Override protected boolean embeddedWorkspace(){return embeddedPack()!=null;}
+    private EmbeddedPanel embedded(){
+        if(embeddedPanel==null)embeddedPanel=new EmbeddedPanel(this,workspaceTextColor(),this::appendExternalOutput,
+                this::setEmbeddedBusy,this::navigateCurrentLine,this::editorTaskActive,this::embeddedPack);
+        return embeddedPanel;
+    }
+    @Override protected View createDevicePanel(){
+        if(!embeddedWorkspace()&&embeddedPanel==null)return null;
+        EmbeddedPanel panel=embedded();panel.configure(embeddedPack());
+        panel.document(currentWorkspaceKey()+"/"+currentFilename(),currentSource());return panel.view();
+    }
+    private void refreshEmbedded(){
+        PackRegistry.Descriptor pack=embeddedPack();
+        if(embeddedPanel!=null)embeddedPanel.configure(pack);
+        if(pack!=null){if(debugPanel!=null)debugPanel.stopForWorkspaceChange();leaveDebugLayout();}
+        refreshCapabilityStatus();
+        if(embeddedPanel!=null)embeddedPanel.document(currentWorkspaceKey()+"/"+currentFilename(),currentSource());
+    }
+    @Override protected void onEditorContentChanged(String path,String key,String source){
+        if(embeddedPanel!=null)embeddedPanel.document(key+"/"+path,source);
+    }
+    @Override protected void uploadFirmware(){if(embeddedPanel!=null){showDevicePanel();embeddedPanel.flash();}}
+    @Override protected void openDeviceTools(View anchor){showDevicePanel();if(embeddedPanel!=null)embeddedPanel.showActions(anchor);}
+    @Override protected void clearDeviceOutput(){if(embeddedPanel!=null)embeddedPanel.clearOutput();}
+    @Override protected boolean cancelDeviceTasks(){return embeddedPanel!=null&&embeddedPanel.stop();}
+    @Override protected String defaultNewFilename(){return embeddedWorkspace()?"sketch.cpp":super.defaultNewFilename();}
+    @Override protected String initialFileSource(String name){
+        PackRegistry.Descriptor pack=embeddedPack();
+        if(pack==null||!pack.accepts(name))return "";
+        try(java.io.InputStream input=getAssets().open("EditableSketch.cpp")){return org.pocketide.esp32.SketchSource.read(input);}
+        catch(java.io.IOException failure){return "#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n";}
+    }
+    @Override protected byte[] prepareImportedContent(String name,byte[] content)throws java.io.IOException{
+        PackRegistry.Descriptor pack=embeddedPack();
+        if(pack==null||!pack.accepts(name))return content;
+        return org.pocketide.esp32.SketchSource.read(new java.io.ByteArrayInputStream(content)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
     private final DebugLaunchTarget debugLaunchTarget = new DebugLaunchTarget();
     private DebugPanel debugger() {
         if (debugPanel == null) debugPanel = new DebugPanel(this);
@@ -25,13 +69,13 @@ public final class IdeActivity extends WorkbenchActivity {
         return debugger().view();
     }
     @Override protected boolean hasBreakpoint(String path, int line, String key) {
-        return debugPanel != null && debugPanel.hasBreakpoint(path, line, key);
+        return !embeddedWorkspace() && debugPanel != null && debugPanel.hasBreakpoint(path, line, key);
     }
     @Override protected int debugActiveLine(String path) {
-        return debugPanel == null ? 0 : debugPanel.activeLine(path);
+        return embeddedWorkspace() || debugPanel == null ? 0 : debugPanel.activeLine(path);
     }
     @Override protected void toggleBreakpoint(String path, int line, String source, String key) {
-        if (debugPanel != null) debugPanel.toggle(path, line, source, key);
+        if (!embeddedWorkspace() && debugPanel != null) debugPanel.toggle(path, line, source, key);
     }
     @Override protected boolean debugSessionActive() {
         return debugPanel != null && debugPanel.active();
@@ -42,6 +86,7 @@ public final class IdeActivity extends WorkbenchActivity {
     @Override protected void onEditorFileChanged(String path, String workspaceKey) {
         if (debugPanel != null) debugPanel.showWorkspaceBreakpoints(workspaceKey);
         debugLaunchTarget.fileShown(path, workspaceKey, isDebugSourceNavigation());
+        if(embeddedPanel!=null)embeddedPanel.document(workspaceKey+"/"+path,currentSource());
     }
     @Override protected String debugEntryForCurrent(String path, String workspaceKey) {
         return debugLaunchTarget.entryFor(path, workspaceKey);
@@ -67,6 +112,7 @@ public final class IdeActivity extends WorkbenchActivity {
     @Override protected String capabilitySummary() {
         PackRegistry.Descriptor pack = registry().enabled();
         if (pack == null || !pack.accepts(currentFilename())) return "仅编辑";
+        if(embeddedWorkspace())return "可编译·可烧录";
         if (registry().verified("run") && registry().verified("debug"))
             return "可运行·可调试";
         if (registry().verified("run")) return "可运行";
@@ -75,7 +121,7 @@ public final class IdeActivity extends WorkbenchActivity {
     }
     @Override protected boolean canBuildFile(String name) {
         PackRegistry.Descriptor pack = registry().enabled();
-        return pack != null && pack.accepts(name) && registry().verified("build");
+        return pack != null && pack.accepts(name) && (registry().verified("build")||embeddedWorkspace());
     }
     @Override protected boolean canAnalyzeFile(String name) {
         PackRegistry.Descriptor pack = registry().enabled();
@@ -86,6 +132,7 @@ public final class IdeActivity extends WorkbenchActivity {
         return pack != null && pack.accepts(name) && registry().verified("complete");
     }
     @Override protected boolean canDebugFile(String name) {
+        if (embeddedWorkspace()) return false;
         PackRegistry.Descriptor pack = registry().enabled();
         return pack != null && pack.accepts(name) && registry().verified("debug")
                 && "dap-1".equals(pack.manifest.optJSONObject("debugAdapter") == null
@@ -104,8 +151,16 @@ public final class IdeActivity extends WorkbenchActivity {
         debugPanel.start(root, entry, workspaceKey, temporaryMirror);
     }
     @Override protected void onDestroy() {
+        if(embeddedPanel!=null)embeddedPanel.close();
+        if(packValidationThread!=null)packValidationThread.interrupt();
         if (debugPanel != null) debugPanel.close();
         super.onDestroy();
+    }
+    @Override protected void onResume(){super.onResume();refreshEmbedded();}
+    @Override protected void onStop(){
+        if(embeddedPanel!=null)embeddedPanel.stop();
+        if(packValidationThread!=null&&packValidationThread.isAlive()){validationStopped=true;packValidationThread.interrupt();}
+        super.onStop();
     }
     @Override protected String completeBackend(String filename, String workdir, int cursor)
             throws Exception {
@@ -126,6 +181,11 @@ public final class IdeActivity extends WorkbenchActivity {
     @Override protected String buildBackend(String source, String filename, String workdir)
             throws Exception {
         PackRegistry.Descriptor pack = registry().enabled();
+        if(embeddedWorkspace() && pack!=null && pack.accepts(filename)){
+            if(embeddedPanel==null)throw new IllegalStateException("设备工作区尚未就绪");
+            runOnUiThread(this::showCompilerOutput);
+            return embeddedPanel.compile(pack,source).toString();
+        }
         if (pack == null || !registry().verified("build") || !pack.accepts(filename))
             throw new IllegalStateException("当前文件没有通过验证的构建语言包");
         return PackClient.invoke(this, pack, "build", new File(workdir),
@@ -198,7 +258,7 @@ public final class IdeActivity extends WorkbenchActivity {
                                 .setNegativeButton("取消", null)
                                 .setPositiveButton("禁用", (d, w) -> {
                                     registry().disable();
-                                    refreshCapabilityStatus();
+                                    refreshEmbedded();
                                     Toast.makeText(this, "语言包已禁用", Toast.LENGTH_SHORT).show();
                                 }).show();
                         return;
@@ -223,19 +283,29 @@ public final class IdeActivity extends WorkbenchActivity {
         new AlertDialog.Builder(this).setTitle(pack.displayName()).setMessage(detail)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("验证并启用", (dialog, which) -> {
+                    if(editorTaskActive()||debugSessionActive()||embeddedPanel!=null&&embeddedPanel.active()){Toast.makeText(this,"请先停止当前任务再验证语言包",Toast.LENGTH_SHORT).show();return;}
+                    if(packValidationThread!=null&&packValidationThread.isAlive()){Toast.makeText(this,"已有验证任务，请稍候",Toast.LENGTH_SHORT).show();return;}
                     Toast.makeText(this, "语言包验证中…", Toast.LENGTH_SHORT).show();
-                    new Thread(() -> {
+                    android.app.ProgressDialog progress=new android.app.ProgressDialog(this);
+                    progress.setMessage("正在验证语言包；首次准备编译组件可能需要较长时间，请保持前台。");
+                    validationStopped=false;
+                    progress.setCancelable(true);progress.setOnCancelListener(d->{validationStopped=true;if(packValidationThread!=null)packValidationThread.interrupt();});progress.show();
+                    packValidationThread=new Thread(() -> {
+                        Thread validationOwner=Thread.currentThread();
                         PackValidator.Report report = PackValidator.validate(this, pack);
-                        runOnUiThread(() -> new AlertDialog.Builder(this)
+                        runOnUiThread(() -> {
+                            progress.dismiss();if(packValidationThread!=validationOwner||validationStopped||isFinishing()||isDestroyed())return;
+                            new AlertDialog.Builder(this)
                                 .setTitle(report.initialized ? "验证完成" : "无法启用")
                                 .setMessage(report.text)
                                 .setPositiveButton(report.initialized ? "启用通过的能力" : "关闭",
                                         (d, w) -> {
                                             if (report.initialized)
                                                 registry().enable(pack, report.capabilities);
-                                            refreshCapabilityStatus();
-                                        }).show());
-                    }, "pack-validation").start();
+                                            refreshEmbedded();
+                                        }).show();
+                        });
+                    }, "pack-validation");packValidationThread.start();
                 }).show();
     }
 }

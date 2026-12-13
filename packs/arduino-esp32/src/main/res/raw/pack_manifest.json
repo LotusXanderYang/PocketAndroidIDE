@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "packId": "org.pocketide.arduinoesp32",
+  "version": "0.1.0-m2",
+  "minHostVersion": "0.2.0-alpha.1",
+  "minSdk": 26,
+  "supportedAbis": ["arm64-v8a"],
+  "languageIds": ["arduino", "cpp"],
+  "extensions": [".cpp"],
+  "capabilities": ["initialize", "cancel", "embeddedBuild"],
+  "entryService": "org.pocketide.arduino.ArduinoPackService",
+  "warmupActivity": "org.pocketide.arduino.ArduinoWarmupActivity",
+  "embeddedWorkspace": {
+    "protocolVersion": 1,
+    "profileId": "esp32s3-arduino-3.0.7-usbotg-4m",
+    "firmwareFormat": "esp32s3-merged-v1",
+    "service": "org.pocketide.arduino.ArduinoPackService"
+  },
+  "source": "https://github.com/LotusXanderYang/PocketAndroidIDE",
+  "license": "MIT (pack); compiler and target dependencies retain their licenses",
+  "dependencies": [{"name":"Arduino-ESP32", "version":"3.0.7", "license":"LGPL-2.1 and component licenses"}, {"name":"Espressif GCC", "version":"12.2.0", "license":"GPL-3.0 with runtime exception"}],
+  "selfTests": {
+    "initialize": {"expectStatus":"ok", "expectOutput":"Arduino"},
+    "cancel": {"operation":"testWait"},
+    "embeddedBuild": {"source":"#include <Arduino.h>\nvoid setup() { Serial.begin(115200); }\nvoid loop() { delay(1000); }\n"}
+  }
+}

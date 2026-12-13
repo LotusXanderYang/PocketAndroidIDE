@@ -36,3 +36,10 @@ packs/numpy-library/src/main/assets/library.zip
 packs/matplotlib-library/src/main/assets/library.zip
 packs/python-library-template/src/main/assets/library.zip
 artifacts/
+esp32-probe/src/main/assets/esp32-compiler.zip
+esp32-probe/src/main/assets/compiler-manifest.json
+esp32-probe/src/main/jniLibs/arm64-v8a/libesp_*.so
+embedded-probe/src/main/assets/reference.bin
+packs/arduino-esp32/src/main/assets/esp32-compiler.zip
+packs/arduino-esp32/src/main/assets/compiler-manifest.json
+packs/arduino-esp32/src/main/jniLibs/arm64-v8a/libesp_*.so

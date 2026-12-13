@@ -62,3 +62,9 @@ Matplotlib 使用 Agg 后端保存 PNG。点击文件树中的图片，可在 ID
 用户已确认 NumPy 计算、连续运行和调试正常，Matplotlib 已成功生成图像。Matplotlib 完整调试及卸载回归、API 26 和 16 KB 页设备仍未验证。详见[预览记录](docs/IMAGE-PREVIEW-2026-11-24.md)。
 
 Release 提供 [Extension-APIs-v1.zip](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v0.3.0-alpha.1/Extension-APIs-v1.zip)，包含语言包 API v1、Python 库扩展 API v1、各自的 Prompt、Schema、SDK 和模板。它是配合对应仓库源码使用的参考包。
+
+## ESP32-S3 开发里程碑
+
+源码新增可选 Arduino ESP32-S3 语言包及独立嵌入式编译接口，主 IDE 提供 USB 烧录、串口监视、进度窗口和错误定位。用户已确认手机编译、烧录、串口收发、设备界面、进度显示和板载 RGB 彩灯循环正常。详见 [M2 状态与构建指南](docs/ESP32-S3-M2-STATUS.md)及[彩灯示例](examples/esp32s3/RgbCycle.cpp)。
+
+当前为单文件 C++ 实验配置：Core 3.0.7、4 MiB Quad Flash、关闭 PSRAM。安装包暂存于草稿 Release，上述公开预览版与语言包索引不变。

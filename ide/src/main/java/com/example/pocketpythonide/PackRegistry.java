@@ -64,6 +64,7 @@ final class PackRegistry {
                 String id = languages.optString(i).trim();
                 String name;
                 if ("python".equals(id)) name = "Python";
+                else if ("arduino".equals(id)) name = "Arduino";
                 else if ("cpp".equals(id)) name = "C++";
                 else if ("c".equals(id)) name = "C";
                 else if ("pocket-echo".equals(id) || "echo".equals(id)) name = "Echo";
@@ -247,7 +248,10 @@ final class PackRegistry {
                     || "complete".equals(ability) || "build".equals(ability)
                     || "run".equals(ability) || "cancel".equals(ability)
                     || "debug".equals(ability)
+                    || org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY.equals(ability)
                     || "diagnostics".equals(ability))) return false;
+            if (org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY.equals(ability)
+                    && !EmbeddedProfile.valid(item, service.name)) return false;
             if (item.optJSONObject("selfTests").optJSONObject(ability) == null) return false;
             if ("debug".equals(ability)) {
                 JSONObject adapter = item.optJSONObject("debugAdapter");

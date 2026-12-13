@@ -1,0 +1,11 @@
+plugins { id 'com.android.library' }
+android {
+    namespace 'org.pocketide.pack.embedded.engine'
+    compileSdk 35
+    defaultConfig { minSdk 26 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies { api project(':pack-sdk'); api project(':esp32-core') }

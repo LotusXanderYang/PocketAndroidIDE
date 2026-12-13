@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "purpose": "M0 reference and Android port inputs; NOT a verified Android toolchain",
+  "chip": "esp32s3",
+  "androidToolchainVerified": false,
+  "sourceIndex": {
+    "url": "https://espressif.github.io/arduino-esp32/package_esp32_index.json",
+    "sha256": "545f2821e1bd1a84067c0ccb1de964478446f324b88d7e87eff0405aeab471b5",
+    "retrieved": "2026-12-05"
+  },
+  "core": {
+    "version": "3.0.7",
+    "url": "https://github.com/espressif/arduino-esp32/releases/download/3.0.7/esp32-3.0.7.zip",
+    "checksum": "SHA-256:6b48f5bd889e55d7b93b95849dff77c6a5e4b9ee58c7298d7872d558a4d04931",
+    "size": "24546342"
+  },
+  "tools": [
+    {
+      "name": "esptool_py",
+      "version": "4.6",
+      "systems": [
+        {
+          "host": "x86_64-pc-linux-gnu",
+          "url": "https://github.com/espressif/arduino-esp32/releases/download/2.0.9/esptool-v4.6-src.tar.gz",
+          "archiveFileName": "esptool-v4.6-src.tar.gz",
+          "checksum": "SHA-256:22f9bad0cd1cea14e554ac1f4a6d8f67415ff7029a66ce9130756276e7264e5a",
+          "size": "99141"
+        },
+        {
+          "host": "i686-pc-linux-gnu",
+          "url": "https://github.com/espressif/arduino-esp32/releases/download/2.0.9/esptool-v4.6-src.tar.gz",
+          "archiveFileName": "esptool-v4.6-src.tar.gz",
+          "checksum": "SHA-256:22f9bad0cd1cea14e554ac1f4a6d8f67415ff7029a66ce9130756276e7264e5a",
+          "size": "99141"
+        },
+        {
+          "host": "aarch64-linux-gnu",
+          "url": "https://github.com/espressif/arduino-esp32/releases/download/2.0.9/esptool-v4.6-src.tar.gz",
+          "archiveFileName": "esptool-v4.6-src.tar.gz",
+          "checksum": "SHA-256:22f9bad0cd1cea14e554ac1f4a6d8f67415ff7029a66ce9130756276e7264e5a",
+          "size": "99141"
+        },
+        {
+          "host": "arm-linux-gnueabihf",
+          "url": "https://github.com/espressif/arduino-esp32/releases/download/2.0.9/esptool-v4.6-src.tar.gz",
+          "archiveFileName": "esptool-v4.6-src.tar.gz",
+          "checksum": "SHA-256:22f9bad0cd1cea14e554ac1f4a6d8f67415ff7029a66ce9130756276e7264e5a",
+          "size": "99141"
+        },
+        {
+          "host": "x86_64-apple-darwin",
+          "url": "https://github.com/espressif/arduino-esp32/releases/download/2.0.9/esptool-v4.6-macos.tar.gz",
+          "archiveFileName": "esptool-v4.6-macos.tar.gz",
+          "checksum": "SHA-256:885ec69fcffdcb9e7c6eacd2589f13a45ce6bcb6742bea368ec3a73bcca6dd59",
+          "size": "5851297"
+        },
+        {
+          "host": "x86_64-mingw32",
+          "url": "https://github.com/espressif/arduino-esp32/releases/download/2.0.9/esptool-v4.6-win64.zip",
+          "archiveFileName": "esptool-v4.6-win64.zip",
+          "checksum": "SHA-256:c7c68cd1aa520cbfce488ff6a77818ece272272eb012831b9d9ab1280a7c393f",
+          "size": "6638480"
+        },
+        {
+          "host": "i686-mingw32",
+          "url": "https://github.com/espressif/arduino-esp32/releases/download/2.0.9/esptool-v4.6-win64.zip",
+          "archiveFileName": "esptool-v4.6-win64.zip",
+          "checksum": "SHA-256:c7c68cd1aa520cbfce488ff6a77818ece272272eb012831b9d9ab1280a7c393f",
+          "size": "6638480"
+        }
+      ]
+    },
+    {
+      "name": "esp32-arduino-libs",
+      "version": "idf-release_v5.1-632e0c2a",
+      "systems": [
+        {
+          "host": "i686-mingw32",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        },
+        {
+          "host": "x86_64-mingw32",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        },
+        {
+          "host": "arm64-apple-darwin",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        },
+        {
+          "host": "x86_64-apple-darwin",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        },
+        {
+          "host": "x86_64-pc-linux-gnu",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        },
+        {
+          "host": "i686-pc-linux-gnu",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        },
+        {
+          "host": "aarch64-linux-gnu",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        },
+        {
+          "host": "arm-linux-gnueabihf",
+          "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+          "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+          "size": "309895581"
+        }
+      ]
+    },
+    {
+      "name": "esp-xs3",
+      "version": "2302",
+      "systems": [
+        {
+          "host": "x86_64-pc-linux-gnu",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-x86_64-linux-gnu.tar.gz",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-x86_64-linux-gnu.tar.gz",
+          "checksum": "SHA-256:61495ffe575e00c6998ae7274ff917658c04bded62ece0937c7042d6dcbf46de",
+          "size": "111971129"
+        },
+        {
+          "host": "aarch64-linux-gnu",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-aarch64-linux-gnu.tar.gz",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-aarch64-linux-gnu.tar.gz",
+          "checksum": "SHA-256:9008d395be46fcfe68c7de6edc850fc1595f28323a28e7922e5c085bd310cb90",
+          "size": "106616800"
+        },
+        {
+          "host": "arm-linux-gnueabihf",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-arm-linux-gnueabi.tar.gz",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-arm-linux-gnueabi.tar.gz",
+          "checksum": "SHA-256:568857bdac7dea389dffc7fbc6871b4af299150a8ecf1bf965f224d2a1655edb",
+          "size": "105700326"
+        },
+        {
+          "host": "i686-pc-linux-gnu",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-i686-linux-gnu.tar.gz",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-i686-linux-gnu.tar.gz",
+          "checksum": "SHA-256:d122738bcc6c2f52d05fa89b2fb1afe6a7894cda8a07a1879aca867a31507ed0",
+          "size": "115098400"
+        },
+        {
+          "host": "x86_64-apple-darwin",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-x86_64-apple-darwin.tar.gz",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-x86_64-apple-darwin.tar.gz",
+          "checksum": "SHA-256:7defcddb98788b0991416ad2e0cb6a3b248b8030f22d5d76b8832117cc1494ca",
+          "size": "119883189"
+        },
+        {
+          "host": "arm64-apple-darwin",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-aarch64-apple-darwin.tar.gz",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-aarch64-apple-darwin.tar.gz",
+          "checksum": "SHA-256:b59e076f8e4b9ca99535d449f9fc4cbb443188051dce4ad934e38f16b095f8d9",
+          "size": "106464677"
+        },
+        {
+          "host": "i686-mingw32",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-i686-w64-mingw32.zip",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-i686-w64-mingw32.zip",
+          "checksum": "SHA-256:3ddf51774817e815e5d41c312a90c1159226978fb45fd0d4f7085c567f8b73ab",
+          "size": "131134034"
+        },
+        {
+          "host": "x86_64-mingw32",
+          "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-x86_64-w64-mingw32.zip",
+          "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-x86_64-w64-mingw32.zip",
+          "checksum": "SHA-256:1d15ca65e3508388a86d8bed3048c46d07538f5bc88d3e4296f9c03152087cd1",
+          "size": "135381926"
+        }
+      ]
+    }
+  ]
+}

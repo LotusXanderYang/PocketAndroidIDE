@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('ide', 'sample', 'python', 'library', 'all')]
+    [ValidateSet('ide', 'sample', 'python', 'library', 'esp32-probe', 'arduino', 'all')]
     [string]$Product = 'ide'
 )
 
@@ -47,6 +47,8 @@ if ($Product -eq 'sample' -or $Product -eq 'all') { $gradleArgs += ':sample-pack
 if ($Product -eq 'sample' -or $Product -eq 'all') { $gradleArgs += ':pack-probe:assembleDebug' }
 if ($Product -eq 'python' -or $Product -eq 'all') { $gradleArgs += ':packs:python:assembleDebug' }
 if ($Product -eq 'library' -or $Product -eq 'all') { $gradleArgs += ':packs:python-library-template:assembleDebug' }
+if ($Product -eq 'esp32-probe') { $gradleArgs += ':esp32-probe:assembleDebug' }
+if ($Product -eq 'arduino') { $gradleArgs += ':ide:assembleDebug'; $gradleArgs += ':packs:arduino-esp32:assembleDebug' }
 
 Push-Location $projectRoot
 try {
@@ -58,6 +60,7 @@ $modules = if ($Product -eq 'all') { @('ide', 'sample-pack', 'pack-probe', 'pack
     elseif ($Product -eq 'sample') { @('sample-pack', 'pack-probe') } else { @($Product) }
 if ($Product -eq 'python') { $modules = @('packs/python') }
 if ($Product -eq 'library') { $modules = @('packs/python-library-template') }
+if ($Product -eq 'arduino') { $modules = @('ide', 'packs/arduino-esp32') }
 foreach ($module in $modules) {
     $apkName = Split-Path -Leaf $module
     $apk = Join-Path $projectRoot "$module/build/outputs/apk/debug/$apkName-debug.apk"

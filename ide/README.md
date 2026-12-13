@@ -1,5 +1,7 @@
 # Pocket Android IDE（0.3.0 Alpha）
 
+本地开发已增加 [M2 Arduino ESP32-S3 集成测试版](../docs/ESP32-S3-M2-2026-12-13.md)。它通过独立语言包提供编译器，在主 IDE 中使用编译、设备、烧录和串口入口。M1 原型及 M2 主 IDE 编译、烧录、串口收发已获用户实测确认。[设备界面修订版](../docs/ESP32-S3-M2-UI-2026-12-13.md)也已获用户确认，新增[进度窗口](../docs/ESP32-S3-M2-PROGRESS-2026-12-13.md)也已通过用户实测，公开 Release 链接仍为下文版本。
+
 通用 ARM64 Android 代码编辑器，包名 `com.example.pocketandroidide`，最低 Android API 26。基础 APK 约 301 KB，不包含 Python、PyTorch、C/C++ 编译器或调试器；运行能力来自用户另外安装并验证的语言包。当前公开预览版为 [v0.3.0-alpha.1](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.3.0-alpha.1)。
 
 ## 安装与使用

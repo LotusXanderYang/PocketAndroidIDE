@@ -47,6 +47,9 @@ final class PackValidator {
                 else if ("debug".equals(ability)) testDebug(context, pack, fixture);
                 else if ("initialize".equals(ability))
                     retries = testInitialConnection(context, pack, fixture);
+                else if (org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY.equals(ability)) {
+                    EmbeddedPackClient.build(context, pack, fixture.getString("source"), () -> false, message -> { });
+                }
                 else testOperation(context, pack, ability, fixture);
                 passed.add(ability);
                 log.append(ability).append(": 通过");

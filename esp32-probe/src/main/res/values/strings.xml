@@ -1,0 +1,7 @@
+<resources>
+    <string name="draft_save_failed">保存失败：%1$s</string>
+    <string name="draft_firmware_selected">当前草稿固件已选中 · %1$s</string>
+    <string name="draft_diagnostic">第 %1$d 行，第 %2$d 列：%3$s</string>
+    <string name="task_result">%1$s：%2$s</string>
+    <string name="imported_firmware_selected">已选中导入固件 · %1$s</string>
+</resources>

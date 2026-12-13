@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "target": "xtensa-esp32s3-elf",
+  "gccVersion": "12.2.0",
+  "binutilsVersion": "2.39",
+  "arduinoCore": "3.0.7",
+  "host": "aarch64-linux-android",
+  "minAndroidApi": 26,
+  "ndkRevision": "30.0.16248370",
+  "hostLinkage": "static Bionic and libc++",
+  "sources": [
+    {
+      "name": "gcc",
+      "url": "https://codeload.github.com/espressif/gcc/tar.gz/a1f3ab460e605cbe6ba390387f41d7501da51970",
+      "archive": "gcc.tar.gz",
+      "sha256": "50b1690d193f456281ae0290826de4ed9b16fc1cac64d06c62e0e0e7805331f1",
+      "integritySource": "fixed upstream Git commit over HTTPS"
+    },
+    {
+      "name": "binutils",
+      "url": "https://codeload.github.com/espressif/binutils-gdb/tar.gz/b5cdb6b44dfd6d36608f63e8795cd669da97a123",
+      "archive": "binutils.tar.gz",
+      "sha256": "8b40a6d6e72ec397b6f2e77024e1bd00b3df65b8cd74199acf59fc5fdc882c44",
+      "integritySource": "fixed upstream Git commit over HTTPS"
+    },
+    {
+      "name": "overlays",
+      "url": "https://codeload.github.com/espressif/xtensa-overlays/tar.gz/dd1cf19f6eb327a9db51043439974a6de13f5c7f",
+      "archive": "overlays.tar.gz",
+      "sha256": "2ff44e3932c4209d4be2ea8f4863c4c19d96636fd308ea7c557206be86f92c56",
+      "integritySource": "fixed upstream Git commit over HTTPS"
+    },
+    {
+      "name": "gmp",
+      "url": "https://ftp.gnu.org/gnu/gmp/gmp-6.2.1.tar.xz",
+      "archive": "gmp.tar.xz",
+      "sha256": "fd4829912cddd12f84181c3451cc752be224643e87fac497b69edddadc49b4f2",
+      "integritySource": "crosstool-NG published checksum"
+    },
+    {
+      "name": "mpfr",
+      "url": "https://ftp.gnu.org/gnu/mpfr/mpfr-4.1.0.tar.xz",
+      "archive": "mpfr.tar.xz",
+      "sha256": "0c98a3f1732ff6ca4ea690552079da9c597872d30e96ec28414ee23c95558a7f",
+      "integritySource": "crosstool-NG published checksum"
+    },
+    {
+      "name": "mpc",
+      "url": "https://ftp.gnu.org/gnu/mpc/mpc-1.2.1.tar.gz",
+      "archive": "mpc.tar.gz",
+      "sha256": "17503d2c395dfcf106b622dc142683c1199431d095367c6aacba6eec30340459",
+      "integritySource": "crosstool-NG published checksum"
+    }
+  ]
+}

@@ -62,3 +62,9 @@ Matplotlib uses the Agg backend to save PNG files. Tap a generated image in the 
 NumPy calculations, repeated runs, and debugging were confirmed by the tablet user; Matplotlib image output also succeeded. Full Matplotlib debugging/uninstall regression, API 26, and 16 KB page devices remain untested. See the [preview record](docs/IMAGE-PREVIEW-2026-11-24.md).
 
 For extension authors, the release includes [Extension-APIs-v1.zip](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v0.3.0-alpha.1/Extension-APIs-v1.zip): both [Language Pack API v1](docs/language-pack-api/v1/README.md) and [Python Library APK API v1](docs/python-library-api/v1/README.md), their AI prompts, schemas, SDK, and templates. It is a reference kit for a matching repository checkout.
+
+## ESP32-S3 development milestone
+
+The source now includes an optional Arduino ESP32-S3 language pack and an embedded-build API extension. The host provides USB flashing, serial monitoring, progress dialogs, and source diagnostics. The user confirmed phone compilation, flashing, serial I/O, the revised device UI, progress displays, and onboard RGB color cycling. See the [M2 status and build guide](docs/ESP32-S3-M2-STATUS.md) and [RGB example](examples/esp32s3/RgbCycle.cpp).
+
+This remains an experimental single-file C++ profile: Core 3.0.7, 4 MiB Quad Flash, no PSRAM. APKs are staged in a draft Release; the public preview version and pack index above are unchanged.
