@@ -67,4 +67,4 @@ Release 提供 [Extension-APIs-v1.zip](https://github.com/LotusXanderYang/Pocket
 
 源码新增可选 Arduino ESP32-S3 语言包及独立嵌入式编译接口，主 IDE 提供 USB 烧录、串口监视、进度窗口和错误定位。用户已确认手机编译、烧录、串口收发、设备界面、进度显示和板载 RGB 彩灯循环正常。详见 [M2 状态与构建指南](docs/ESP32-S3-M2-STATUS.md)及[彩灯示例](examples/esp32s3/RgbCycle.cpp)。
 
-当前为单文件 C++ 实验配置：Core 3.0.7、4 MiB Quad Flash、关闭 PSRAM。安装包暂存于草稿 Release，上述公开预览版与语言包索引不变。
+当前为单文件 C++ 实验配置：Core 3.0.7、4 MiB Quad Flash、关闭 PSRAM。安装包现可从 [ESP32 M2 预发布版](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2)下载，上述原有预览版与语言包索引不变。

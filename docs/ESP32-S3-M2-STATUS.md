@@ -1,6 +1,6 @@
 # Arduino ESP32-S3 M2
 
-当前主 IDE 为 `0.4.2-m2`，Arduino 语言包为 `0.1.0-m2`。源码以同仓库 Gradle 子模块维护，语言包独立安装。现有 Language Pack API v1 不变，新增可选 [Embedded Build v1](language-pack-api/embedded-v1/README.md)。本阶段安装包和 SDK 上传为草稿 Release，不替换公开预览版。
+当前主 IDE 为 `0.4.2-m2`，Arduino 语言包为 `0.1.0-m2`。源码以同仓库 Gradle 子模块维护，语言包独立安装。现有 Language Pack API v1 不变，新增可选 [Embedded Build v1](language-pack-api/embedded-v1/README.md)。本阶段安装包和 SDK 已公开为 [ESP32 M2 预发布版](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2)，不替换现有正式版本的 Latest 标记。
 
 用户已通过聊天确认：手机本机编译、USB 烧录、串口收发、源码错误定位、顶部设备菜单、固定发送行、自动滚动、清空、编译和烧录进度，以及[板载 RGB 循环示例](../examples/esp32s3/RgbCycle.cpp)均正常。完整板型、手机系统等资料尚未补齐，不将这些结论扩大到全部外设或所有设备。
 
@@ -28,4 +28,4 @@
 
 最近一次自动验证：主 IDE 与测试 APK 构建通过，Lint 0 错误、1 项原有警告；86 项 IPC/UI 检查通过，横竖屏、深浅主题和 200% 字体四组布局各 49 项通过。ROM 协议和源码处理此前分别通过 1,072 项及 24 项检查。模拟器使用禁止 USB 的夹具，真实硬件结论来自用户反馈。
 
-异常恢复、原语言包真实设备回归、API 26、16 KiB 页设备和更多板型尚需补充。公开发布 Arduino 二进制前仍需完成匹配源码、许可材料与兼容矩阵整理。草稿附件不作为已完成公开发布的声明。阶段记录见 [M2 集成](ESP32-S3-M2-2026-12-13.md)、[界面](ESP32-S3-M2-UI-2026-12-13.md)和[进度](ESP32-S3-M2-PROGRESS-2026-12-13.md)。
+异常恢复、原语言包真实设备回归、API 26、16 KiB 页设备和更多板型尚需补充。工具链源码锁定清单、补丁及构建脚本位于匹配提交的 `packaging/esp32-android/`，APK 附带工具许可文本。更多设备的兼容矩阵仍需补充；本次为实验性预发布版本。阶段记录见 [M2 集成](ESP32-S3-M2-2026-12-13.md)、[界面](ESP32-S3-M2-UI-2026-12-13.md)和[进度](ESP32-S3-M2-PROGRESS-2026-12-13.md)。

@@ -67,4 +67,4 @@ For extension authors, the release includes [Extension-APIs-v1.zip](https://gith
 
 The source now includes an optional Arduino ESP32-S3 language pack and an embedded-build API extension. The host provides USB flashing, serial monitoring, progress dialogs, and source diagnostics. The user confirmed phone compilation, flashing, serial I/O, the revised device UI, progress displays, and onboard RGB color cycling. See the [M2 status and build guide](docs/ESP32-S3-M2-STATUS.md) and [RGB example](examples/esp32s3/RgbCycle.cpp).
 
-This remains an experimental single-file C++ profile: Core 3.0.7, 4 MiB Quad Flash, no PSRAM. APKs are staged in a draft Release; the public preview version and pack index above are unchanged.
+This remains an experimental single-file C++ profile: Core 3.0.7, 4 MiB Quad Flash, no PSRAM. APKs are available in the [ESP32 M2 pre-release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2); the existing preview and pack index above are unchanged.

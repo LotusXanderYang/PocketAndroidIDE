@@ -1,6 +1,6 @@
 # ESP32-S3 M2 checkpoint
 
-主 IDE `0.4.2-m2` + Arduino 语言包 `0.1.0-m2`。本次以草稿 Release 保存阶段产物，不替换现有公开预览版或语言包索引。
+主 IDE `0.4.2-m2` + Arduino 语言包 `0.1.0-m2`。本次公开为实验性预发布版本，供下载安装测试，不替换现有正式版本的 Latest 标记或语言包索引。
 
 主 IDE 提供文件编辑、源码错误定位、原生 USB 烧录和串口收发。Arduino 编译器由独立 ARM64 APK 提供，新增 Embedded Build v1 接口保持原 Language Pack API v1 兼容。设备工具集中于顶部菜单，发送行固定，日志自动下滚并可清空；编译与烧录显示阶段、进度和耗时。
 
@@ -23,6 +23,9 @@
 
 固定 ESP32-S3、Arduino Core 3.0.7、4 MiB Quad Flash、默认分区、无 PSRAM、USB-OTG CDC。仅单文件 C++；没有 `.ino` 自动声明、多文件或第三方库管理。手动 BOOT/RESET 进入下载模式，烧录后手动 RESET。覆盖完整 4 MiB，取消或断开后需重新完整烧录。
 
-API 26、16 KiB 页设备、更多板型、异常恢复及原语言包设备回归仍需补充。草稿供阶段保存；Arduino 二进制公开发布前的匹配源码、许可材料与兼容矩阵仍需整理。工具链大文件和签名私钥不提交 Git。
+API 26、16 KiB 页设备、更多板型、异常恢复及原语言包设备回归仍需补充。第三方工具链源码归档锁定清单、补丁和原生构建脚本位于匹配提交的 `packaging/esp32-android/`，APK 包含相应工具许可文本。工具链大文件和签名私钥不提交 Git。
 
 源码结构、资产准备链路和测试方法见仓库 `docs/ESP32-S3-M2-STATUS.md`。
+
+
+Source revision: https://github.com/LotusXanderYang/PocketAndroidIDE/tree/ae0f06f5b0683c5bd79a4ada6cc4b5a835fc4b1e
