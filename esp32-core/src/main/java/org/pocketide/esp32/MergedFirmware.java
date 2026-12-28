@@ -1,14 +1,52 @@
 package org.pocketide.esp32;
 
+import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
-/** M0 accepts the default Arduino partition layout, merged at address zero. */
+/** ESP32-S3 firmware merged at address zero. Imports require a known boot and partition prefix. */
 public final class MergedFirmware {
+    public final S3Partition partition;
+    public int appBytes(){return appEnd-0x10000;}
+    public String usage(){
+        if(partition==null)return "应用 "+appBytes()+" 字节";
+        return String.format(java.util.Locale.ROOT,"%s分区 · 应用 %,d / %,d 字节（%.1f%%）",
+                partition.title,appBytes(),partition.appSize,100.0*appBytes()/partition.appSize);
+    }
+    private static final int S3_LENGTH = 4 * 1024 * 1024;
     private final byte[] bytes;
+    private final int appEnd;
     public final int flashSize;
     public final String sha256;
+
+    /** Read a single exported image without relying on the content provider's size or MIME type. */
+    public static MergedFirmware readPocketS3(InputStream input) throws IOException {
+        if (input == null) throw new IOException("无法读取固件文件");
+        byte[] data = new byte[S3_LENGTH];
+        try {
+            new DataInputStream(input).readFully(data);
+        } catch (EOFException truncated) {
+            throw new IOException("请选择 IDE 导出的 4 MiB 完整合并固件，单独的 app.bin 或截断文件无法导入", truncated);
+        }
+        if (input.read() != -1) throw new IOException("固件超过 4 MiB，请核对开发板与文件");
+        MergedFirmware image = new MergedFirmware(data);
+        image.requirePocketS3();
+        return image;
+    }
+
+    /** Selective updates require a known layout, no additional payload and an application digest. */
+    void requirePocketS3() throws IOException {
+        if (bytes.length != S3_LENGTH || flashSize != S3_LENGTH || partition==null)
+            throw new IOException("启动程序或分区配置不匹配，请使用本 IDE 的 ESP32-S3 4 MiB 预设固件");
+        if (bytes[0x10000+23] != 1)
+            throw new IOException("应用镜像缺少 SHA-256 摘要");
+        for (int i=appEnd; i<bytes.length; i++)
+            if (bytes[i] != (byte)0xff) throw new IOException("应用镜像后含额外数据，请使用 IDE 导出的完整固件");
+    }
+    public int appWriteBytes() { return (appBytes() + 4095) & ~4095; }
 
     public MergedFirmware(byte[] input) throws IOException {
         if (input.length > 16 * 1024 * 1024) throw new IOException("固件超过 16 MiB");
@@ -19,7 +57,7 @@ public final class MergedFirmware {
         flashSize = (1 << sizeCode) * 1024 * 1024;
         if (bytes.length > flashSize) throw new IOException("固件超出镜像声明的 Flash 容量");
         if (bytes.length < 0x10000 + 24) throw new IOException("请选择从地址 0 合并的完整固件，不能使用单独 app.bin");
-        boolean appFound = false;
+        int endOfApp = 0;
         int tableEnd = 0;
         long previousEnd = 0x9000;
         for (int p = 0x8000; p < 0x8c00; p += 32) {
@@ -43,18 +81,19 @@ public final class MergedFirmware {
                     if (bytes[q] != (byte) 255) { empty = false; break; }
                 }
                 if (empty) { tableEnd = p + 32; continue; } // Official merged images fill unused OTA slots with FF.
-                if (offset != 0x10000 || appFound)
+                if (offset != 0x10000 || endOfApp != 0)
                     throw new IOException("M0 仅接受默认 0x10000 的单个初始应用镜像");
-                image((int) offset, (int) (offset + size));
-                appFound = true;
+                endOfApp = image((int) offset, (int) (offset + size));
             }
             tableEnd = p + 32;
         }
-        if (!appFound || tableEnd == 0) throw new IOException("固件缺少有效分区表或应用镜像");
+        if (endOfApp == 0 || tableEnd == 0) throw new IOException("固件缺少有效分区表或应用镜像");
+        appEnd = endOfApp;
+        partition=S3Partition.identify(bytes);
         sha256 = hex(digest("SHA-256", bytes));
     }
 
-    private void image(int start, int limit) throws IOException {
+    private int image(int start, int limit) throws IOException {
         if (start < 0 || start + 24 > bytes.length || (bytes[start] & 0xff) != 0xe9
                 || u16(bytes, start + 12) != 9)
             throw new IOException("固件必须包含 ESP32-S3（chip ID 9）的未加密镜像");
@@ -78,7 +117,9 @@ public final class MergedFirmware {
                     digest("SHA-256", Arrays.copyOfRange(bytes, start, end)),
                     Arrays.copyOfRange(bytes, end, end + 32)))
                 throw new IOException("ESP 镜像 SHA-256 错误或截断");
+            return end + 32;
         } else if (bytes[start + 23] != 0) throw new IOException("不支持的镜像摘要标志");
+        return checkAt + 1;
     }
 
     public byte[] copyBytes() { return bytes.clone(); }

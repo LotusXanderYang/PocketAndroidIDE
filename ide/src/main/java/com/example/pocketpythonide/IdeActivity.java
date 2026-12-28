@@ -9,12 +9,15 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.List;
+import org.pocketide.esp32.SketchProject;
 
 /** Lightweight editor host for explicitly enabled and verified API v1 packs. */
 public final class IdeActivity extends WorkbenchActivity {
     private PackRegistry packs;
     private DebugPanel debugPanel;
     private EmbeddedPanel embeddedPanel;
+    private final ArduinoProjectActions projectActions = new ArduinoProjectActions(this);
+    private final ArduinoEditorIndex arduinoIndex=new ArduinoEditorIndex();
     private Thread packValidationThread;
     private volatile boolean validationStopped;
     private PackRegistry.Descriptor embeddedPack() {
@@ -22,9 +25,170 @@ public final class IdeActivity extends WorkbenchActivity {
         return EmbeddedProfile.declared(pack)&&registry().verified(org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY)?pack:null;
     }
     @Override protected boolean embeddedWorkspace(){return embeddedPack()!=null;}
+    boolean supportsIno(){return EmbeddedProfile.ino(embeddedPack());}
+    boolean supportsC(){return EmbeddedProfile.cSources(embeddedPack());}
+    PackRegistry.Descriptor boardLibraryPack(){
+        PackRegistry.Descriptor pack=embeddedPack();
+        return EmbeddedProfile.boardLibraries(pack)?pack:null;
+    }
+    boolean supportsPartition(org.pocketide.esp32.S3Partition layout){return EmbeddedProfile.supports(embeddedPack(),layout);}
+    boolean supportsProjectLibraries(){return EmbeddedProfile.libraries(embeddedPack());}
+    private String projectPreference(){ return "arduino_project:" + currentWorkspaceKey(); }
+    @Override protected boolean projectMode(){
+        return EmbeddedProfile.projects(embeddedPack()) && getPreferences(0).getBoolean(projectPreference(),false);
+    }
+    @Override protected void addSourceActions(android.view.Menu menu,String path){
+        WorkspaceFiles tree=currentFolderTree();
+        if(tree!=null&&tree.isLocal()&&projectMode()&&ArduinoProjectFiles.editable(path))
+            menu.add("移动或重命名").setEnabled(!editorTaskActive()&&(embeddedPanel==null||!embeddedPanel.active()))
+                    .setOnMenuItemClickListener(item->{projectActions.moveFile(tree,path);return true;});
+    }
+    @Override protected void addBuildOptions(android.view.Menu menu){
+        if (!EmbeddedProfile.projects(embeddedPack())) return;
+        boolean idle=!editorTaskActive() && (embeddedPanel == null || !embeddedPanel.active());
+        projectActions.addProjectMenus(menu,idle,EmbeddedProfile.options(embeddedPack()));
+        if(SketchProject.accepts(currentFilename()))menu.add("查找符号").setEnabled(idle)
+                .setOnMenuItemClickListener(item->{
+                    projectActions.lookup(currentFilename(),currentSource(),currentCursor(),projectMode()?currentFolderTree():null);
+                    return true;
+                });
+        menu.add("多文件工程").setCheckable(true).setChecked(projectMode())
+            .setEnabled(idle)
+            .setOnMenuItemClickListener(item -> {
+                if (projectMode()) setProjectMode(false);
+                else new AlertDialog.Builder(this).setTitle("启用多文件工程")
+                    .setMessage("合并根目录下的 .ino 标签，编译工程中的 .cpp 和 .c 文件，并包含 .h 和 .hpp 头文件。请在 .ino 或 .cpp 中定义唯一的一组 setup() 和 loop()。")
+                    .setPositiveButton("启用", (dialog,which)->setProjectMode(true))
+                    .setNegativeButton("取消",null).show();
+                return true;
+            });
+        if (currentFolderTree()!=null && !currentFolderTree().isLocal() && projectMode())
+            menu.add("保存为 IDE 工程副本").setEnabled(idle && SketchProject.accepts(currentFilename()))
+                .setOnMenuItemClickListener(item->{offerCopy(null);return true;});
+        if (WorkspaceFiles.copies(this).isDirectory())
+            menu.add("打开 IDE 工程副本").setEnabled(idle)
+                .setOnMenuItemClickListener(item->{chooseCopy();return true;});
+        projectActions.add(menu,idle,EmbeddedProfile.libraries(embeddedPack()));
+        menu.add("编译与固件").setEnabled(idle).setOnMenuItemClickListener(item->{
+            projectActions.tools(embeddedPack(),embedded());
+            return true;
+        });
+    }
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        if(embeddedPanel!=null&&embeddedPanel.plotExport.result(request,result,data))return;
+        if(!projectActions.result(request,result,data))super.onActivityResult(request,result,data);
+    }
+    @Override protected void onSaveInstanceState(android.os.Bundle out){
+        super.onSaveInstanceState(out);
+        projectActions.save(out);
+    }
+    @Override protected void onCreate(android.os.Bundle state){
+        super.onCreate(state);
+        projectActions.restore(state);
+    }
+    void libraryChanged(WorkspaceFiles copy,String entry){
+        if(embeddedPanel!=null)embeddedPanel.invalidateBuild();
+        openCopy(copy,entry);
+    }
+    void optionsChanged(){
+        if(embeddedPanel!=null)embeddedPanel.invalidateBuild();
+        refreshWorkspaceFile(org.pocketide.esp32.ProjectOptions.FILE);
+    }
+    @Override protected boolean handleSaveFailure(String message){
+        if(!projectMode() || currentFolderTree()==null || currentFolderTree().isLocal()
+                || !SketchProject.accepts(currentFilename()))return false;
+        offerCopy(message);
+        return true;
+    }
+    private void offerCopy(String failure){
+        String detail=failure==null?"":failure+"\n\n文件提供者未能保存修改。你可以保留当前编辑并改用本地副本。\n\n";
+        new AlertDialog.Builder(this).setTitle(failure==null?"保存为 IDE 工程副本":"工程文件保存失败")
+            .setMessage(detail+"将当前编辑及工程中的 .ino、.cpp、.c、.h、.hpp 文件复制到 IDE 内部，保留目录结构。后续修改只保存到副本。卸载应用或清除数据会删除副本。")
+            .setNegativeButton("留在原文件",null)
+            .setPositiveButton("保存为 IDE 工程副本",(d,w)->copyProject()).show();
+    }
+    private void copyProject(){
+        WorkspaceFiles original=currentFolderTree();
+        String path=currentFilename(), source=currentSource();
+        AlertDialog wait=new AlertDialog.Builder(this).setMessage("正在复制工程文件……").setCancelable(false).show();
+        new Thread(()->{
+            try {
+                WorkspaceFiles copy=new ArduinoWorkspace(original,null).copy(getApplicationContext(),path,source);
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    wait.dismiss();
+                    if(currentFolderTree()!=original || !path.equals(currentFilename()) || !source.equals(currentSource())){
+                        Toast.makeText(this,"工作区已变化，副本可从文件菜单打开",Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    openCopy(copy,path);
+                });
+            }catch(Exception error){
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    wait.dismiss();
+                    new AlertDialog.Builder(this).setTitle("创建副本失败")
+                        .setMessage("当前编辑已保留。\n"+error.getMessage()).setPositiveButton("确定",null).show();
+                });
+            }
+        },"arduino-project-copy").start();
+    }
+    void openCopy(WorkspaceFiles copy,String path){
+        arduinoIndex.invalidate();
+        getPreferences(0).edit().putBoolean("arduino_project:"+copy.treeUri(),true).apply();
+        activateFolder(copy,path);
+        refreshCapabilityStatus();
+    }
+    private void chooseCopy(){
+        File[] files=WorkspaceFiles.copies(this).listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
+        if(files==null||files.length==0){Toast.makeText(this,"暂无工程副本",Toast.LENGTH_SHORT).show();return;}
+        java.util.Arrays.sort(files,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+        String[] names=new String[files.length];
+        for(int k=0;k<files.length;k++)names[k]=files[k].getName();
+        new AlertDialog.Builder(this).setTitle("打开 IDE 工程副本").setItems(names,(d,k)->{
+            if(!saveBeforeSwitch())return;
+            try{
+                WorkspaceFiles copy=new WorkspaceFiles(this,files[k]);
+                openCopy(copy,ArduinoProjects.entry(copy));
+            }catch(java.io.IOException error){Toast.makeText(this,error.getMessage(),Toast.LENGTH_LONG).show();}
+        }).setNegativeButton("取消",null).show();
+    }
+    private void setProjectMode(boolean enabled){
+        getPreferences(0).edit().putBoolean(projectPreference(),enabled).apply();
+        if(embeddedPanel!=null)embeddedPanel.invalidateBuild();
+        refreshCapabilityStatus();
+        Toast.makeText(this,enabled?"已启用多文件工程":"已切回单文件草稿",Toast.LENGTH_SHORT).show();
+    }
+    @Override protected java.util.concurrent.Callable<String> prepareProjectBuild(String name, String source,
+            WorkspaceFiles folder, File internal){
+        java.util.concurrent.Callable<SketchProject> workspace;
+        if(projectMode())workspace=new ArduinoWorkspace(folder,internal);
+        else if(supportsIno() && SketchProject.isIno(name)){
+            workspace=()->{
+                SketchProject.Builder single=new SketchProject.Builder();
+                single.add(name,source);
+                return single.build();
+            };
+        }else return null;
+        PackRegistry.Descriptor pack=embeddedPack();
+        String key=currentWorkspaceKey()+"/"+name;
+        return ()->{
+            runOnUiThread(this::showCompilerOutput);
+            return embeddedPanel.compile(pack,source,workspace,name,key).toString();
+        };
+    }
+    @Override protected String buildDiagnostic(){
+        return embeddedPanel==null ? null : embeddedPanel.diagnosticLabel();
+    }
+    @Override protected void jumpToBuildDiagnostic(){if(embeddedPanel!=null)embeddedPanel.jumpToError();}
+    @Override protected void clearBuildDiagnostic(){if(embeddedPanel!=null)embeddedPanel.clearDiagnostic();}
+    private void openBuildError(String path, int line){
+        if(!path.isEmpty()&&!path.equals(currentFilename())) navigateDebugSource(path,line);
+        if(path.isEmpty()||path.equals(currentFilename())) navigateCurrentLine(line);
+    }
     private EmbeddedPanel embedded(){
         if(embeddedPanel==null)embeddedPanel=new EmbeddedPanel(this,workspaceTextColor(),this::appendExternalOutput,
-                this::setEmbeddedBusy,this::navigateCurrentLine,this::editorTaskActive,this::embeddedPack);
+                this::setEmbeddedBusy,this::openBuildError,this::refreshBuildDiagnostic,this::editorTaskActive,this::embeddedPack);
         return embeddedPanel;
     }
     @Override protected View createDevicePanel(){
@@ -43,13 +207,30 @@ public final class IdeActivity extends WorkbenchActivity {
         if(embeddedPanel!=null)embeddedPanel.document(key+"/"+path,source);
     }
     @Override protected void uploadFirmware(){if(embeddedPanel!=null){showDevicePanel();embeddedPanel.flash();}}
-    @Override protected void openDeviceTools(View anchor){showDevicePanel();if(embeddedPanel!=null)embeddedPanel.showActions(anchor);}
+    @Override protected void openDeviceTools(View anchor){showDevicePanel();if(embeddedPanel!=null)embeddedPanel.showActions(anchor,this::buildAndUpload);}
+    @Override protected void buildAndUpload(){
+        EmbeddedPanel panel=embeddedPanel;
+        if(panel==null||!embeddedWorkspace())return;
+        showDevicePanel();
+        panel.prepareUpload(previous->{
+            long generation=panel.uploadGeneration();
+            buildCurrent(result->{
+                if(panel!=embeddedPanel||generation!=panel.uploadGeneration()||!embeddedWorkspace())return;
+                showDevicePanel();
+                panel.flashBuild(result.optLong("hostBuildRevision",-1),previous);
+            });
+        });
+    }
     @Override protected void clearDeviceOutput(){if(embeddedPanel!=null)embeddedPanel.clearOutput();}
     @Override protected boolean cancelDeviceTasks(){return embeddedPanel!=null&&embeddedPanel.stop();}
     @Override protected String defaultNewFilename(){return embeddedWorkspace()?"sketch.cpp":super.defaultNewFilename();}
     @Override protected String initialFileSource(String name){
         PackRegistry.Descriptor pack=embeddedPack();
         if(pack==null||!pack.accepts(name))return "";
+        if(SketchProject.isC(name))return "#include <stdint.h>\n";
+        if(SketchProject.isIno(name))return projectMode()?"// Arduino 草图标签\n":"void setup() {}\n\nvoid loop() {}\n";
+        if(!SketchProject.isUnit(name))return "#pragma once\n";
+        if(projectMode()&&!name.equals("sketch.cpp")&&!name.equals("main.cpp"))return "#include <Arduino.h>\n";
         try(java.io.InputStream input=getAssets().open("EditableSketch.cpp")){return org.pocketide.esp32.SketchSource.read(input);}
         catch(java.io.IOException failure){return "#include <Arduino.h>\nvoid setup() {}\nvoid loop() {}\n";}
     }
@@ -112,7 +293,8 @@ public final class IdeActivity extends WorkbenchActivity {
     @Override protected String capabilitySummary() {
         PackRegistry.Descriptor pack = registry().enabled();
         if (pack == null || !pack.accepts(currentFilename())) return "仅编辑";
-        if(embeddedWorkspace())return "可编译·可烧录";
+        if(embeddedWorkspace())return projectMode()?(currentFolderTree()!=null&&currentFolderTree().isLocal()
+                ?"IDE 副本 · 多文件工程":"多文件工程"):SketchProject.isSketch(currentFilename())?"可编译·可烧录":"请启用多文件工程";
         if (registry().verified("run") && registry().verified("debug"))
             return "可运行·可调试";
         if (registry().verified("run")) return "可运行";
@@ -121,15 +303,22 @@ public final class IdeActivity extends WorkbenchActivity {
     }
     @Override protected boolean canBuildFile(String name) {
         PackRegistry.Descriptor pack = registry().enabled();
-        return pack != null && pack.accepts(name) && (registry().verified("build")||embeddedWorkspace());
+        return pack != null && pack.accepts(name) && (embeddedWorkspace()
+                ? (SketchProject.isSketch(name) || projectMode()) : registry().verified("build"));
     }
     @Override protected boolean canAnalyzeFile(String name) {
         PackRegistry.Descriptor pack = registry().enabled();
         return pack != null && pack.accepts(name) && registry().verified("analyze");
     }
     @Override protected boolean canCompleteFile(String name) {
+        if(embeddedWorkspace())return SketchProject.accepts(name);
         PackRegistry.Descriptor pack = registry().enabled();
         return pack != null && pack.accepts(name) && registry().verified("complete");
+    }
+    @Override protected java.util.concurrent.Callable<PythonCompletions.Result> localSuggestions(String name,String source,int cursor){
+        if(!embeddedWorkspace()||!SketchProject.accepts(name))return null;
+        WorkspaceFiles folder=projectMode()?currentFolderTree():null;
+        return ()->arduinoIndex.suggest(folder,name,source,cursor);
     }
     @Override protected boolean canDebugFile(String name) {
         if (embeddedWorkspace()) return false;
@@ -156,7 +345,14 @@ public final class IdeActivity extends WorkbenchActivity {
         if (debugPanel != null) debugPanel.close();
         super.onDestroy();
     }
-    @Override protected void onResume(){super.onResume();refreshEmbedded();}
+    @Override protected void onResume(){
+        super.onResume();refreshEmbedded();
+        if(embeddedPanel!=null)embeddedPanel.foreground(true);
+    }
+    @Override protected void onPause(){
+        if(embeddedPanel!=null)embeddedPanel.foreground(false);
+        super.onPause();
+    }
     @Override protected void onStop(){
         if(embeddedPanel!=null)embeddedPanel.stop();
         if(packValidationThread!=null&&packValidationThread.isAlive()){validationStopped=true;packValidationThread.interrupt();}

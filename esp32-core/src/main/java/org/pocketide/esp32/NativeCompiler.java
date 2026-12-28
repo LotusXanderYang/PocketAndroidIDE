@@ -15,13 +15,14 @@ import java.util.function.Consumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/** Compile one editable C++ source against the fixed cached Core/SDK profile. */
+/** Compile a sketch or a set of independent C++ units against the cached Core/SDK. */
 public final class NativeCompiler {
     private final Context context;
     private final BooleanSupplier cancelled;
     private final Consumer<String> log;
     private volatile boolean aborted;
     private volatile File cancelFile;
+    private String compilerHash;
     public NativeCompiler(Context context, BooleanSupplier cancelled, Consumer<String> log) {
         this.context = context; this.cancelled = cancelled; this.log = log;
     }
@@ -46,6 +47,7 @@ public final class NativeCompiler {
                 data.write(b, 0, n);
             }
             manifest = new JSONObject(data.toString("UTF-8"));
+            compilerHash = MergedFirmware.hex(MergedFirmware.digest("SHA-256",data.toByteArray()));
         }
         String sha = manifest.getString("sha256");
         if (!sha.matches("[0-9a-f]{64}")) throw new IOException("编译组件摘要格式无效");
@@ -96,33 +98,99 @@ public final class NativeCompiler {
     public MergedFirmware compile(String source) throws Exception {
         source = SketchSource.normalize(source);
         if (source.trim().isEmpty()) throw new IOException("请先编写草稿");
-        String sourceSha = SketchSource.sha256(source);
+        return compile(source, null);
+    }
+    public MergedFirmware compileProject(SketchProject project) throws Exception {
+        return compile(null, project);
+    }
+    private static List<String> args(JSONArray array) throws Exception {
+        List<String> result = new ArrayList<>();
+        for (int i=0; i<array.length(); i++) result.add(array.getString(i));
+        return result;
+    }
+    private MergedFirmware compile(String source, SketchProject project) throws Exception {
+        String sourceSha = project == null ? SketchSource.sha256(source) : project.sha256;
         check();
         String nativeDir = context.getApplicationInfo().nativeLibraryDir;
-        for (String name : new String[]{"dispatch", "gpp", "cc1plus", "as", "ld"}) {
+        for (String name : new String[]{"dispatch", "gpp", "cc1plus", "gcc", "cc1", "as", "ld"}) {
             if (!new File(nativeDir, "libesp_" + name + ".so").canExecute())
                 throw new IOException("此构建缺少可用的 ARM64 本机编译组件");
         }
         File profile = prepare(); check();
         File task = new File(context.getCacheDir(), "esp32-build-" + UUID.randomUUID());
         if (!task.mkdirs()) throw new IOException("无法创建编译任务目录");
+        try {
+            return build(source, project, sourceSha, nativeDir, profile, task);
+        } finally {
+            cancelFile = null;
+            discardTask(task);
+        }
+    }
+    // Only remove this invocation's private scratch tree, never follow symbolic links.
+    private static void discardTask(File file) {
+        if (!Files.isSymbolicLink(file.toPath()) && file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) discardTask(child);
+        }
+        if (!file.delete() && file.exists()) android.util.Log.w("NativeCompiler","未能清理临时编译文件");
+    }
+    private MergedFirmware build(String source, SketchProject project, String sourceSha,
+            String nativeDir, File profile, File task) throws Exception {
         cancelFile = new File(task, "cancelled");
         String id = Long.toString(System.currentTimeMillis());
-        Files.write(new File(task, "sketch.cpp").toPath(), source.getBytes(StandardCharsets.UTF_8));
-        Files.write(new File(task, "sketch.generated.cpp").toPath(), SketchSource.translationUnit(source, id).getBytes(StandardCharsets.UTF_8));
         JSONObject recipe = new JSONObject(read(new File(profile, "profile.json")));
         log.accept("Android 本机编译 ID：" + id);
-        log.accept("草稿 SHA-256 " + sourceSha);
-        run("compile", recipe.getJSONArray("compileArgs"), profile, task, nativeDir, null);
-        verifyElf(new File(task, "sketch.o"), 1);
+        log.accept((project == null ? "草稿" : "工程") + " SHA-256 " + sourceSha);
+        List<String> compileArgs = args(recipe.getJSONArray("compileArgs"));
+        List<String> linkArgs = args(recipe.getJSONArray("linkArgs"));
+        if (project == null) {
+            Files.write(new File(task, "sketch.cpp").toPath(), source.getBytes(StandardCharsets.UTF_8));
+            Files.write(new File(task, "sketch.generated.cpp").toPath(), SketchSource.translationUnit(source, id).getBytes(StandardCharsets.UTF_8));
+            log.accept("编译 Arduino 草稿……");
+            run("compile", compileArgs, profile, task, nativeDir, null);
+            verifyElf(new File(task, "sketch.o"), 1);
+        } else {
+            ProjectRecipe plan = new ProjectRecipe(project, id);
+            log.accept("工程编译选项 · " + project.options.summary());
+            plan.writeSources(task);
+            ObjectCache cache = new ObjectCache(context.getCacheDir(), compilerHash);
+            int hits = 0;
+            for (int i = 0; i < project.units.size(); i++) {
+                check();
+                String label = " " + (i+1) + "/" + project.units.size() + " · " + project.units.get(i);
+                File expanded = new File(task, plan.expanded(i)), object = new File(task, plan.object(i));
+                log.accept("检查依赖" + label);
+                run("expand-" + i, plan.preprocess(compileArgs,i), profile, task, nativeDir, null, plan.isC(i));
+                List<String> flags = plan.compileExpanded(compileArgs,i);
+                String key = cache.key(expanded,flags);
+                check();
+                if (cache.restore(key,object)) {
+                    verifyElf(object,1);
+                    hits++;
+                    log.accept("复用目标文件" + label);
+                } else {
+                    log.accept("编译 Arduino 工程" + label);
+                    run("compile-" + i, flags, profile, task, nativeDir, null, plan.isC(i));
+                    verifyElf(object,1);
+                    check();
+                    // Don't hide compiler warnings on the next build.
+                    if (new File(task,"compile-" + i + ".log").length()==0 && !cache.store(key,object))
+                        log.accept("目标文件未缓存 · " + project.units.get(i));
+                }
+                Files.deleteIfExists(expanded.toPath());
+            }
+            log.accept("增量编译 · 复用 " + hits + " · 重新编译 " + (project.units.size()-hits));
+            linkArgs = plan.link(linkArgs);
+        }
         File specs = new File(task, "direct-ld.specs");
         Files.write(specs.toPath(), ("*linker:\n" + nativeDir + "/libesp_ld.so\n").getBytes(StandardCharsets.UTF_8));
-        run("link", recipe.getJSONArray("linkArgs"), profile, task, nativeDir, "-specs=" + specs.getAbsolutePath());
+        log.accept(project == null ? "链接 Arduino 草稿……" : "链接 Arduino 工程……");
+        run("link", linkArgs, profile, task, nativeDir, "-specs=" + specs.getAbsolutePath());
         File elf = new File(task, "sketch.elf"); verifyElf(elf, 2); check();
         log.accept("生成 ESP32-S3 固件镜像……");
-        byte[] merged = Esp32S3Image.merged(Files.readAllBytes(elf.toPath()), profile.toPath());
+        byte[] merged = Esp32S3Image.merged(Files.readAllBytes(elf.toPath()), profile.toPath(),
+                project==null?S3Partition.DEFAULT:project.options.partition);
         check();
-        Files.write(new File(task, "sketch.merged.bin").toPath(), merged);
         MergedFirmware result = new MergedFirmware(merged);
         log.accept("本机编译完成，编译 ID " + id + "\n固件 SHA-256 " + result.sha256);
         return result;
@@ -137,17 +205,21 @@ public final class NativeCompiler {
                 || MergedFirmware.u16(header, 16) != type)
             throw new IOException("编译产物不是预期的 Xtensa ELF32 小端文件");
     }
-    private void run(String phase, JSONArray arguments, File profile, File task,
+    private void run(String phase, List<String> arguments, File profile, File task,
             String nativeDir, String extra) throws Exception {
-        check(); log.accept(phase.equals("compile") ? "编译 Arduino 草稿……" : "链接 Arduino 草稿……");
+        run(phase,arguments,profile,task,nativeDir,extra,false);
+    }
+    private void run(String phase, List<String> arguments, File profile, File task,
+            String nativeDir, String extra, boolean c) throws Exception {
+        check();
         File pid = new File(task, phase + ".pid"), output = new File(task, phase + ".log");
         String dispatch = nativeDir + "/libesp_dispatch.so";
         List<String> command = new ArrayList<>(Arrays.asList(dispatch, "--driver", nativeDir,
-                pid.getAbsolutePath(), "libesp_gpp.so", "-B" + nativeDir + "/", "-wrapper", dispatch + "," + nativeDir));
+                pid.getAbsolutePath(), c?"libesp_gcc.so":"libesp_gpp.so", "-B" + nativeDir + "/", "-wrapper", dispatch + "," + nativeDir));
         if (extra != null) command.add(extra);
         command.add("-fdiagnostics-color=never"); command.add("-fmessage-length=0");
-        for (int i = 0; i < arguments.length(); i++) {
-            String argument = arguments.getString(i);
+        for (String argument : arguments) {
+            if (argument.startsWith("project/") || argument.startsWith("-Iproject/")) { command.add(argument); continue; }
             if (phase.equals("compile") && argument.equals("${TASK}/sketch.cpp")) argument = "${TASK}/sketch.generated.cpp";
             command.add(argument.replace("${PROFILE}", profile.getAbsolutePath()).replace("${TASK}", task.getAbsolutePath()));
         }
@@ -158,13 +230,16 @@ public final class NativeCompiler {
         Process process = builder.start();
         boolean finished = false;
         try {
+            File expanded = phase.startsWith("expand-") ? new File(task,"unit-"+phase.substring(7)+".ii") : null;
             long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(10);
             while (!(finished = process.waitFor(200, TimeUnit.MILLISECONDS))) {
                 check();
+                if (expanded!=null && expanded.length()>64L*1024*1024) throw new IOException("预处理结果超过 64 MiB");
                 if (System.nanoTime() > deadline || output.length() > 4L * 1024 * 1024)
                     throw new IOException("编译阶段超时或日志超限：" + phase);
             }
             check();
+            if (expanded!=null && expanded.length()>64L*1024*1024) throw new IOException("预处理结果超过 64 MiB");
             if (process.exitValue() != 0) throw new IOException(phase + " 失败（" + process.exitValue() + "）\n" + readLog(output));
             if (output.length() > 0) log.accept(readLog(output));
         } finally {

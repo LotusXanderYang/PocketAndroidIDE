@@ -136,7 +136,7 @@ final class EditorCompletionPopup {
     private void accept(int index) {
         if (result == null || index < 0 || index >= result.items.size()) return;
         Editable text = editor.getText();
-        if (result.end > text.length() || editor.getSelectionStart() != result.end) {
+        if (result.end > text.length() || editor.getSelectionStart() != result.end || editor.getSelectionEnd()!=result.end) {
             dismiss(); return;
         }
         PythonCompletions.Item item = result.items.get(index);
@@ -179,6 +179,9 @@ final class EditorCompletionPopup {
             kind.setTextColor(MUTED);
             kind.setTextSize(11);
             kind.setSingleLine(true);
+            kind.setMaxWidth(dp(138));
+            kind.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.setContentDescription(item.label+" "+item.kind);
             row.addView(kind);
             row.setOnClickListener(view -> accept(index));
             suggestions.addView(row, new LinearLayout.LayoutParams(-1, dp(33)));

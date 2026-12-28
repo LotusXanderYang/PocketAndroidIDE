@@ -48,7 +48,22 @@ final class PackValidator {
                 else if ("initialize".equals(ability))
                     retries = testInitialConnection(context, pack, fixture);
                 else if (org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY.equals(ability)) {
-                    EmbeddedPackClient.build(context, pack, fixture.getString("source"), () -> false, message -> { });
+                    if (EmbeddedProfile.projects(pack)) {
+                        org.pocketide.esp32.SketchProject.Builder test = new org.pocketide.esp32.SketchProject.Builder();
+                        String guard="";
+                        if(EmbeddedProfile.options(pack)){
+                            test.add(org.pocketide.esp32.ProjectOptions.FILE,new org.pocketide.esp32.ProjectOptions(1,1,3).encode());
+                            guard="#if CORE_DEBUG_LEVEL != 3 || defined(__OPTIMIZE_SIZE__)\n#error Project settings ignored\n#endif\n";
+                        }
+                        if(EmbeddedProfile.ino(pack)){
+                            test.add("main.ino",guard+"#include \"sample.h\"\nvoid setup(){startSample();}\nvoid loop(){delay(1000);}\n");
+                            test.add("Helper.ino","void startSample(){sample();}\n");
+                        }else test.add("main.cpp", guard+"#include \"sample.h\"\nvoid setup(){sample();}\nvoid loop(){delay(1000);}\n");
+                        boolean library=EmbeddedProfile.libraries(pack);
+                        test.add((library?"libraries/Sample/src/":"include/")+"sample.h", "#pragma once\nvoid sample();\n");
+                        test.add((library?"libraries/Sample/src/":"src/")+"sample.cpp", guard+"#include \"sample.h\"\nvoid sample(){Serial.begin(115200);}\n");
+                        EmbeddedPackClient.build(context,pack,null,test.build(),()->false,message->{});
+                    } else EmbeddedPackClient.build(context, pack, fixture.getString("source"), () -> false, message -> { });
                 }
                 else testOperation(context, pack, ability, fixture);
                 passed.add(ability);

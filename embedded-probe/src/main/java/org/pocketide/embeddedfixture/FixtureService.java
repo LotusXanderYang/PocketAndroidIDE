@@ -6,6 +6,22 @@ import java.util.function.*;
 
 /** Emulator IPC fixture only: returns a prebuilt image and never claims compilation. */
 public final class FixtureService extends CompilerPackService {
+    @Override protected byte[] compileProject(org.pocketide.esp32.SketchProject project,
+            BooleanSupplier cancelled, Consumer<String> log) throws Exception {
+        for (String path : project.files.keySet()) {
+            String[] lines = project.files.get(path).split("\n");
+            for(int i=0;i<lines.length;i++) if(lines[i].contains("M3_TEST_ERROR"))
+                throw new IOException("project/"+path+":"+(i+1)+":3: error: M3_TEST_ERROR");
+        }
+        File dir=new File(getCacheDir(),"esp32-objects-v1");
+        java.nio.file.Files.createDirectories(dir.toPath());
+        java.nio.file.Files.write(new File(dir,"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"+".obj").toPath(),new byte[345]);
+        log.accept("FIXTURE PROJECT " + project.files.size());
+        byte[] bytes=compileSource(String.join("\n",project.files.values()),cancelled,log);
+        byte[] table=project.options.partition.table();
+        System.arraycopy(table,0,bytes,0x8000,table.length);
+        return bytes;
+    }
     @Override protected byte[] compileSource(String source, BooleanSupplier cancelled, Consumer<String> log) throws Exception {
         log.accept("IPC TEST FIXTURE: no compiler or USB operation");
         if(source.contains("LOOP_FOREVER")) {

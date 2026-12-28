@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="firmware_import">导入固件 BIN</string>
+    <string name="firmware_export">导出固件 BIN</string>
+    <string name="firmware_archive">本机固件存档</string>
+    <string name="firmware_snapshot">保存当前固件</string>
+    <string name="firmware_deselect">取消选择导入固件</string>
+    <string name="firmware_confirm">确认导入固件</string>
+    <string name="firmware_select">选择此固件</string>
+    <string name="firmware_empty">未选择固件，请编译或导入 BIN</string>
+    <string name="firmware_clear_cache">清空增量编译缓存</string>
+</resources>

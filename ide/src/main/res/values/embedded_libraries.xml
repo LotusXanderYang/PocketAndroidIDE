@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_save_local">保存到本机库</string>
+    <string name="library_update_zip">从 ZIP 更新</string>
+    <string name="library_search_hint">输入库名，如 Bounce2</string>
+    <string name="symbol_hint">函数、变量或宏的名称</string>
+    <string name="include_filter">筛选头文件或库名</string>
+</resources>

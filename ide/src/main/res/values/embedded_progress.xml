@@ -3,5 +3,11 @@
     <string name="embedded_elapsed">已用时 %1$d 秒</string>
     <string name="embedded_percent">%1$s · %2$d%%</string>
     <string name="embedded_stopping_compile">正在停止编译……</string>
-    <string name="embedded_stopping_flash">正在停止烧录，之后需重新完整烧录……</string>
+    <string name="embedded_stopping_compare">正在停止比对……</string>
+    <string name="embedded_stopping_flash">正在停止烧录，如已开始擦写，请按原方式重试……</string>
+    <string name="usb_app_only">仅更新应用，保留板上数据分区</string>
+    <string name="usb_app_button">更新应用</string>
+    <string name="usb_full_button">完整烧录</string>
+    <string name="usb_full_scope">从 0x0 写入 %1$d 字节，覆盖范围内的配置、文件和应用。中断后请重新完整烧录。</string>
+    <string name="usb_app_scope">从 0x10000 更新 app0，最多写入 %1$d 字节。启动程序、分区表或启动选择数据不同时停止。中断后请重试更新应用。</string>
 </resources>

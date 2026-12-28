@@ -107,25 +107,26 @@ public final class Esp32S3Image {
     }
     private static void writeSegment(ByteArrayOutputStream out, long address, byte[] bytes,
             List<byte[]> payloads) throws IOException {
-        if (out.size() + bytes.length > 2 * 1024 * 1024) throw new IOException("M0 应用镜像超限");
+        if (out.size() + bytes.length > S3Partition.HUGE_APP.appSize) throw new IOException("应用超过最大 3 MiB 分区");
         byte[] head = new byte[8]; put(head, 0, address); put(head, 4, bytes.length);
         out.write(head); out.write(bytes); payloads.add(bytes);
     }
     public static byte[] merged(byte[] elf, Path profile) throws IOException {
+        return merged(elf,profile,S3Partition.DEFAULT);
+    }
+    public static byte[] merged(byte[] elf,Path profile,S3Partition scheme)throws IOException{
         byte[] image = application(elf, Files.readAllBytes(profile.resolve("image-header.bin")));
-        byte[] partitions = Files.readAllBytes(profile.resolve("partitions.bin"));
-        long appLimit = 0;
-        for (int p = 0; p + 32 <= partitions.length && MergedFirmware.u16(partitions, p) == 0x50aa; p += 32) {
-            if (partitions[p + 2] == 0 && word(partitions, p + 4) == 0x10000)
-                appLimit = word(partitions, p + 8);
-        }
-        if (appLimit == 0 || image.length > appLimit) throw new IOException("应用超出默认分区容量");
+        if(!Arrays.equals(S3Partition.DEFAULT.table(),Files.readAllBytes(profile.resolve("partitions.bin"))))
+            throw new IOException("语言包默认分区与预设不一致");
+        byte[] partitions=scheme.table();
+        int appLimit=scheme.appSize;
+        if(image.length>appLimit)throw new IOException("应用 "+image.length+" 字节超过 "+scheme.title+" 分区的 "+appLimit+" 字节，请调整工程设置");
         byte[] merged = new byte[4 * 1024 * 1024]; Arrays.fill(merged, (byte) 255);
         copy(merged, Files.readAllBytes(profile.resolve("bootloader.bin")), 0, 0x8000);
         copy(merged, partitions, 0x8000, 0xe000);
         copy(merged, Files.readAllBytes(profile.resolve("boot_app0.bin")), 0xe000, 0x10000);
         copy(merged, image, 0x10000, 0x10000 + (int) appLimit);
-        new MergedFirmware(merged);
+        if(new MergedFirmware(merged).partition!=scheme)throw new IOException("生成的启动区与所选分区不匹配");
         return merged;
     }
     private static void copy(byte[] into, byte[] bytes, int offset, int limit) throws IOException {

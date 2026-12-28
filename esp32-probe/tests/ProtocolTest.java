@@ -56,6 +56,13 @@ public final class ProtocolTest {
         long magic = 9, console = 3, crypt = 0, secure = 0, octal = 0;
         int errorOpcode = -1, disconnectOpcode = -1, lastSequence = -1, begins;
         boolean wrongMd5, malformed, closed;
+        int jedec=0x1640ef, attached, md5Reads;
+        int writeOffset, eraseSize;
+        byte[] storage;
+        boolean stuck, negativeRead, invalidMd5;
+        final Map<Integer,Integer> registers=new HashMap<>(Map.of(
+                0x60002018, 0x40, 0x60002020, 0x90, 0x60002028, 0x1f, 0x60002058, 0x1111,
+                0x60007044, 0xc0db0100, 0x60007048, 0xfeedaabb));
         private void reply(int op, long value, byte[] data) {
             byte[] response = new byte[12 + data.length]; response[0] = 1; response[1] = (byte) op;
             response[2] = (byte) (data.length + 4); response[3] = (byte) ((data.length + 4) >>> 8);
@@ -76,10 +83,28 @@ public final class ProtocolTest {
                 long addr = MergedFirmware.u32(p, 8);
                 value = addr == 0x40001000L ? magic : addr == 0x3fcef14cL ? console
                         : addr == 0x60007034L ? crypt : addr == 0x60007038L ? secure
-                        : addr == 0x6000703cL ? octal : 0;
+                        : addr == 0x6000703cL ? octal : registers.getOrDefault((int)addr,0);
+            } else if (op == 0x0d) {
+                attached++;
+            } else if (op == 0x09) {
+                int reg=(int)MergedFirmware.u32(p,8), data=(int)MergedFirmware.u32(p,12);
+                if(reg==0x60002000){
+                    check(attached>0&&data==1<<18,"SPI read after attach");
+                    check(registers.get(0x60002018)==0x90000000&&registers.get(0x60002020)==0x7000009f
+                            &&registers.get(0x60002028)==23&&registers.get(0x60002058)==0,"only RDID 24 bits");
+                    registers.put(0x60002058,jedec);
+                    if(!stuck)data=0;
+                }
+                registers.put(reg,data);
             } else if (op == 0x02) {
+                writeOffset=(int)MergedFirmware.u32(p,20);
+                eraseSize=(int)MergedFirmware.u32(p,8);
                 check(p.length == 28 && MergedFirmware.u32(p, 16) == 1024
-                        && MergedFirmware.u32(p, 20) == 0 && MergedFirmware.u32(p, 24) == 0, "S3 ROM flash begin");
+                        && writeOffset == (storage==null?0:0x10000) && MergedFirmware.u32(p, 24) == 0, "S3 ROM flash begin");
+                if(storage!=null){
+                    check(eraseSize%4096==0&&eraseSize/1024==MergedFirmware.u32(p,12),"sector-aligned update");
+                    Arrays.fill(storage,writeOffset,writeOffset+eraseSize,(byte)255);
+                }
                 begins++;
             } else if (op == 0x03) {
                 int sequence = (int) MergedFirmware.u32(p, 12);
@@ -88,24 +113,140 @@ public final class ProtocolTest {
                 for (int i = 24; i < p.length; i++) checksum ^= p[i] & 255;
                 check(checksum == MergedFirmware.u32(p, 4), "block checksum");
                 flash.write(p, 24, p.length - 24);
+                if(storage!=null)System.arraycopy(p,24,storage,writeOffset+sequence*1024,1024);
             } else if (op == 0x13) {
-                int len = (int) MergedFirmware.u32(p, 12);
-                result = MergedFirmware.hex(MergedFirmware.digest("MD5", Arrays.copyOf(flash.toByteArray(), len)))
+                int off=(int)MergedFirmware.u32(p,8),len = (int) MergedFirmware.u32(p, 12);
+                md5Reads++;
+                byte[] contents=storage==null?flash.toByteArray():storage;
+                check(off>=0&&len>0&&off+len<=contents.length,"MD5 reads inside programmed flash");
+                result = MergedFirmware.hex(MergedFirmware.digest("MD5", Arrays.copyOfRange(contents, off,off+len)))
                         .getBytes(StandardCharsets.US_ASCII);
-                if (wrongMd5) result[0] ^= 1;
-            } else check(op == 0x0b || op == 0x0d || op == 0x09, "supported command only");
+                if (wrongMd5) result[0] = (byte)(result[0]=='0'?'1':'0');
+                if (invalidMd5) result[0]='?';
+            } else check(op == 0x0b, "supported command only");
             if (op == disconnectOpcode) { closed = true; return; }
             reply(op, value, result);
         }
         @Override public int read(byte[] bytes, int timeout) throws IOException {
             if (closed) throw new IOException("simulated USB detach");
+            if (negativeRead) { negativeRead=false; return -1; }
             int n = 0; while (n < Math.min(7, bytes.length) && !incoming.isEmpty()) bytes[n++] = incoming.remove();
             return n;
         }
         @Override public void close() { closed = true; }
     }
+    static void flashImported(MergedFirmware firmware) throws IOException {
+        Rom device = new Rom();
+        device.console = 4;
+        new EspRom(device, () -> false).flash(firmware, (phase,done,total) -> {});
+        check(device.begins == 1 && Arrays.equals(device.flash.toByteArray(), firmware.copyBytes()),
+                "all bytes from the imported image reach simulated flash");
+    }
+    static void applicationChecks(MergedFirmware firmware) throws Exception {
+        int before=checks;
+        EspRom.Progress quiet=(s,d,t)->{};
+        Rom board=new Rom();
+        board.storage=firmware.copyBytes();
+        int count=firmware.appWriteBytes();
+        check(count>=firmware.appBytes()&&count-firmware.appBytes()<4096&&count<=firmware.partition.appSize,"round app only");
+        for(int at:new int[]{0x9000,0xdfff,0x10000+count,firmware.partition.fsStart,0x3f0010})board.storage[at]=42;
+        byte[] expected=board.storage.clone();
+        EspRom loader=new EspRom(board,()->false);
+        loader.updateApplication(firmware,quiet);
+        check(board.begins==0&&board.md5Reads==4&&Arrays.equals(expected,board.storage),"skip unchanged application");
+        board.storage[0x10100]^=1;
+        loader.updateApplication(firmware,quiet);
+        check(board.begins==1&&board.eraseSize==count&&board.writeOffset==0x10000
+                &&board.flash.size()==count&&board.md5Reads==9&&Arrays.equals(expected,board.storage),"only app sectors, no collateral changes");
+        for(int at:new int[]{0,0x8000,0xe000}){
+            Rom other=new Rom();other.storage=firmware.copyBytes();other.storage[at]^=1;other.storage[0x10100]^=1;
+            fails(()->new EspRom(other,()->false).updateApplication(firmware,quiet),"incompatible prefix");
+            check(other.begins==0&&other.lastSequence==-1,"never fall back to full write");
+        }
+        Rom abort=new Rom();abort.storage=firmware.copyBytes();abort.storage[0x10100]^=1;
+        AtomicBoolean cancel=new AtomicBoolean();
+        fails(()->new EspRom(abort,cancel::get).updateApplication(firmware,(stage,d,t)->{
+            if(stage.startsWith("擦除"))cancel.set(true);
+        }),"cancel after verification");
+        check(abort.begins==0,"no erase after cancel");
+        fails(()->new EspRom(abort,()->false).updateApplication(firmware,(stage,d,t)->{
+            if(stage.equals("校验 Flash MD5"))abort.storage[0x10100]^=1;
+        }),"post-update corruption");
+        check(abort.begins==1&&abort.lastSequence==count/1024-1,"post-write failure never retries");
+        System.out.println("App update "+firmware.partition.key+": "+(checks-before)+" checks passed");
+    }
+    public static void rejectLayout(MergedFirmware installed,MergedFirmware changed) throws Exception {
+        Rom board=new Rom();
+        board.storage=installed.copyBytes();
+        EspRom loader=new EspRom(board,()->false);
+        EspRom.Progress quiet=(s,d,t)->{};
+        check(!loader.compare(changed,quiet).table,"mismatched partition table");
+        fails(()->loader.updateApplication(changed,quiet),"different layout must stop");
+        check(board.begins==0&&board.lastSequence==-1&&Arrays.equals(installed.copyBytes(),board.storage),"layout mismatch preserved board");
+    }
+    public static void upgradePair(MergedFirmware first, MergedFirmware second) throws Exception {
+        check(first.partition==second.partition&&!first.sha256.equals(second.sha256),"upgrade fixture pair");
+        Rom board=new Rom();board.storage=first.copyBytes();
+        board.storage[0x9000]=42;
+        board.storage[first.partition.fsStart]=17;
+        EspRom loader=new EspRom(board,()->false);
+        EspRom.Progress quiet=(s,d,t)->{};
+        EspRom.Comparison before=loader.compare(second,quiet);
+        check(before.boot&&before.table&&before.ota&&!before.app&&!before.full,"same layout, changed app");
+        loader.updateApplication(second,quiet);
+        EspRom.Comparison after=loader.compare(second,quiet);
+        check(after.boot&&after.table&&after.ota&&after.app&&!after.full,"application updated, other data differs");
+        check(board.storage[0x9000]==42&&board.storage[first.partition.fsStart]==17,"keep user data");
+        loader.updateApplication(second,quiet);
+        check(board.begins==1,"second update skipped");
+        System.out.println("Simulated A -> B -> B passed, app update "+board.eraseSize+" bytes");
+    }
+    private static void deviceChecks(MergedFirmware firmware) throws Exception {
+        EspRom.Progress quiet=(s,d,t)->{};
+        Rom board=new Rom();
+        board.negativeRead=true;
+        Map<Integer,Integer> initial=new HashMap<>(board.registers);
+        EspRom loader=new EspRom(board,()->false);
+        fails(()->loader.updateApplication(firmware,quiet),"reject untrusted prefix");
+        check(board.attached==0,"invalid update rejected before attach");
+        for(int size:new int[]{0x16,0x17,0x18,0x36,0x38,0x20}){
+            board.jedec=(size<<16)|0x40ef;
+            EspRom.DeviceInfo info=loader.inspect();
+            check(info.mac.equals("AA:BB:C0:DB:01:00")&&info.channel.contains("OTG"),"MAC order and channel");
+            check(info.flashBytes==(1<<(size==0x20?26:size&31))&&info.jedec.startsWith("EF 40"),"JEDEC density");
+            for(int reg:initial.keySet())check(initial.get(reg).equals(board.registers.get(reg)),"restored register");
+        }
+        for(int id:new int[]{0,0xffffff,0x1640ff,0x164000,0x1540ef,0x4040ef}){
+            board.jedec=id;
+            fails(()->loader.flash(firmware,quiet),"unsafe flash size or invalid ID");
+            check(board.begins==0&&board.flash.size()==0,"no stale capacity or erase");
+        }
+        board.jedec=0x1640ef;board.stuck=true;
+        fails(()->loader.flash(firmware,quiet),"SPI timeout");
+        check(board.begins==0&&board.registers.get(0x60002018)==0x40,"timeout restores controller and prevents erase");
+        for(int offset:new int[]{-1,0x400,0x8000,0x9000,0xe000,0x10000}){
+            Rom device=new Rom();device.console=4;
+            byte[] data=firmware.copyBytes();
+            if(offset>=0)data[offset]^=1;
+            device.flash.write(data);
+            EspRom.Comparison c=new EspRom(device,()->false).compare(firmware,quiet);
+            check(c.boot==(offset!=0x400)&&c.table==(offset!=0x8000)&&c.ota==(offset!=0xe000)
+                    &&c.app==(offset!=0x10000)&&c.full==(offset<0),"independent region comparison");
+            check(device.md5Reads==5&&device.begins==0&&device.lastSequence==-1&&Arrays.equals(data,device.flash.toByteArray()),"read-only comparison");
+        }
+        Rom invalid=new Rom();invalid.flash.write(firmware.copyBytes());invalid.invalidMd5=true;
+        fails(()->new EspRom(invalid,()->false).compare(firmware,quiet),"invalid MD5 is not a mismatch");
+        check(invalid.md5Reads==1&&invalid.begins==0,"failed comparison stops safely");
+    }
     public static void main(String[] args) throws Exception {
+        if(args.length==2){
+            try(InputStream a=new FileInputStream(args[0]);InputStream b=new FileInputStream(args[1])){
+                upgradePair(MergedFirmware.readPocketS3(a),MergedFirmware.readPocketS3(b));
+            }
+            return;
+        }
         byte[] source = merged(); MergedFirmware firmware = new MergedFirmware(source);
+        deviceChecks(firmware);
         // Arduino's official merge recipe pads the complete Flash, including empty OTA slots.
         byte[] padded = new byte[4 * 1024 * 1024]; Arrays.fill(padded, (byte) 255);
         System.arraycopy(merged(), 0, padded, 0, firmware.length());

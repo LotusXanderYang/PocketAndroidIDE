@@ -18,10 +18,14 @@ final class PythonCompletions {
         final int caretBack;
 
         Item(String label, String kind, boolean callable) {
+            this(label,kind,callable ? label + "()" : label,callable ? 1 : 0);
+        }
+
+        Item(String label,String kind,String insert,int caretBack){
             this.label = label;
             this.kind = kind;
-            this.insert = callable ? label + "()" : label;
-            this.caretBack = callable ? 1 : 0;
+            this.insert = insert;
+            this.caretBack = caretBack;
         }
     }
 

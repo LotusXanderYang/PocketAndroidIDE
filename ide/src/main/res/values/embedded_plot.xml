@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plot_title">串口绘图器</string>
+    <string name="plot_start">请先从“设备”启动串口监视\n每行发送一组数值，例如 R:16,G:0,B:24</string>
+    <string name="plot_waiting">等待数值数据\n每行 1 至 6 路，例如 R:16,G:0,B:24</string>
+    <string name="plot_pause">暂停</string>
+    <string name="plot_resume">继续</string>
+    <string name="plot_clear">清图</string>
+    <string name="plot_close">关闭</string>
+    <string name="plot_axes">缩放</string>
+    <string name="plot_export">导出</string>
+    <string name="plot_history">回看</string>
+    <string name="plot_hint">左右拖动回看，双指缩放，双击复位</string>
+    <string name="plot_value">%1$s %2$s</string>
+    <string name="plot_status">%1$s · %2$d 点</string>
+    <string name="plot_index">采样序号</string>
+    <string name="plot_live">实时</string>
+    <string name="plot_paused">已暂停</string>
+    <string name="plot_stopped">未监视</string>
+    <string name="plot_toggle">点击隐藏或显示通道</string>
+    <string name="plot_keep_one">请至少保留一个可见通道</string>
+</resources>

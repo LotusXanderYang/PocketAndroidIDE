@@ -4,7 +4,9 @@
 
 面向 ARM64 Android 平板的轻量代码工作台。IDE 本体只负责编辑、项目文件和任务界面；Python 与 C/C++ 的运行、构建和调试由用户自行安装并验证的独立语言包提供。
 
-**当前 IDE 版本：`0.3.0-alpha.1`（测试版）** · Android API 26+ · ARM64
+**[下载 ESP32-S3 M23 预发布版 · 主 IDE 0.25.6 + Arduino 语言包 0.9.1](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.25.6-esp32-m23)** · [安装与 S3Bench 自检](docs/ESP32-S3-M23-TEST-2026-12-27.md)
+
+**Python 和 C/C++ 测试版 · `0.3.0-alpha.1`** · Android API 26+ · ARM64
 
 本版增加 Python 库扩展、NumPy 和 Matplotlib 可选库，以及 IDE 内图像预览。Language Pack API v1 保持兼容，原有 C/C++ 包可继续使用。
 
@@ -63,8 +65,12 @@ Matplotlib 使用 Agg 后端保存 PNG。点击文件树中的图片，可在 ID
 
 Release 提供 [Extension-APIs-v1.zip](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v0.3.0-alpha.1/Extension-APIs-v1.zip)，包含语言包 API v1、Python 库扩展 API v1、各自的 Prompt、Schema、SDK 和模板。它是配合对应仓库源码使用的参考包。
 
-## ESP32-S3 开发里程碑
+## ESP32-S3 · M23 · 0.25.6
 
-源码新增可选 Arduino ESP32-S3 语言包及独立嵌入式编译接口，主 IDE 提供 USB 烧录、串口监视、进度窗口和错误定位。用户已确认手机编译、烧录、串口收发、设备界面、进度显示和板载 RGB 彩灯循环正常。详见 [M2 状态与构建指南](docs/ESP32-S3-M2-STATUS.md)及[彩灯示例](examples/esp32s3/RgbCycle.cpp)。
+在 ARM64 安卓手机上安装主 IDE `0.25.6-m23` 和可选 Arduino 语言包 `0.9.1-m23`，即可离线编译、烧录并监视 ESP32-S3。已有同版语言包的用户只需覆盖安装主 IDE。此前公开的 [M2 预发布版](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2) 仅支持早期单文件 C++ 流程。
 
-当前为单文件 C++ 实验配置：Core 3.0.7、4 MiB Quad Flash、关闭 PSRAM。安装包现可从 [ESP32 M2 预发布版](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2)下载，上述原有预览版与语言包索引不变。
+- 支持多文件 C++、多标签 .ino、GNU C17、14 个内置库、工程库、增量编译及跨文件定位。
+- 支持固件存档、比对、应用区更新、串口日志和波形导出。工程 ZIP 导入后使用独立副本，修改后可导出分享。
+- 目标配置为 Arduino Core 3.0.7、4 MiB Quad Flash 布局和关闭 PSRAM。使用原生 USB-OTG 数据口。完整烧录会覆盖前 4 MiB，请先备份。
+
+首次使用请看 [安装与 S3Bench 自检](docs/ESP32-S3-M23-TEST-2026-12-27.md)。串口断线会停止监视。接回开发板后请[短按 RESET，再手动打开监视](docs/ESP32-S3-M23-RESET.md)。另见[版本说明](docs/RELEASE-0.25.6-esp32-m23.md)、[语言包构建](packs/arduino-esp32/README.md)及[嵌入式编译接口](docs/language-pack-api/embedded-v1/README.md)。

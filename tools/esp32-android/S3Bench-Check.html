@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>S3Bench · 串口自检</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#142738;font:16px/1.6 system-ui,sans-serif}
+main{margin:auto;max-width:740px;padding:28px 16px}h1{font-size:1.8rem;margin:0}p{margin:8px 0 16px}
+section{background:white;border:1px solid #d4dce2;border-radius:14px;padding:16px;margin-top:16px}
+label{font-weight:600;display:block;margin:6px 0}input{display:block;width:100%;min-height:44px;padding:9px;border-radius:7px;border:1px solid #a3b1be;font:inherit}
+button,::file-selector-button{background:#075f68;color:white;border:0;font:inherit;border-radius:6px;min-height:40px;padding:5px 14px;margin-right:8px;cursor:pointer}
+button{margin:14px 0 0}button:disabled{opacity:.6}h2{font-size:1.07rem;margin:0}
+.row{display:grid;grid-template-columns:5.2em 1fr;gap:10px;border-top:1px solid #dee4ea;padding:12px 0;overflow-wrap:anywhere}
+.good{color:#116548}.bad{color:#b21f3d}.wait{color:#81510b}small,footer{color:#43596a}
+canvas{display:block;width:100%;height:auto;background:#102735;border-radius:8px;margin:6px 0}
+summary{cursor:pointer}code{color:#075f68}#status{overflow-wrap:anywhere}
+</style>
+<main>
+<small>POCKET IDE　/　ESP32-S3　/　M23</small>
+<h1>S3Bench 串口自检</h1>
+<p>选择导出的完整 TXT 或原始接收 BIN。文件只在此页面内存中读取，不上传或保存。</p>
+<details><summary>如何获取一份完整日志</summary>
+<p>烧录 S3Bench 后开启文本接收，清空设备输出。等待两次状态报告，发送 <code>ping</code>、<code>check</code> 和 <code>plot</code>，至少 5 秒后发送 <code>stop</code>，行尾均选 LF。打开串口日志，刷新快照，清空筛选后导出 TXT 或原始 BIN。HEX 显示模式请导出原始 BIN。</p>
+</details>
+<section>
+<label for="file">串口日志</label>
+<input id="file" type="file" accept=".txt,.bin,text/plain,application/octet-stream">
+<label for="id">预期编译 ID（选填）</label>
+<input id="id" inputmode="numeric" maxlength="20" placeholder="填写手机构建 ID，或预编译版 1020304050">
+<button id="reset">清除本页数据</button>
+</section>
+<section aria-live="polite">
+<h2 id="status">等待选择日志</h2>
+<div id="rows"></div>
+<div id="chart" hidden>
+<canvas width="920" height="260" id="plot" aria-label="最近 200 个采样点的三路波形"></canvas>
+<small>红、绿、蓝三路，纵轴 0 至 100。横轴按收到的样本排列，最多 200 个点。</small>
+</div>
+</section>
+<footer><p>这里只核对日志内容。无法证明固件来自哪台设备、是否由手机编译或彩灯是否实际点亮。请单独核对 RGB、USB 重连和写入校验。</p></footer>
+</main>
+<script id="logic">
+function analyze(text,expected){
+  const reports=[], points=[], phases=new Map(), rows=[];
+  const triangle=x=>2*Math.min(x%100,100-x%100);
+  for(let i=0;i<100;i++)phases.set([0,33,66].map(k=>triangle(i+k)).join(','),i);
+  let pong=0, bad=0, longest=0, run=0, previous=-1;
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.replace(/^\[\d\d:\d\d:\d\d\.\d{3}\]\s*/,'').trim();
+    const header=/^S3Bench id=(\d{1,20}) C17=(OK|FAIL) timer=(OK|WAIT|FAIL) ticks=(\d{1,10}) heap=(\d{1,10})$/.exec(line);
+    if(header)reports.push({id:header[1],c:header[2],timer:header[3],count:Number(header[4])});
+    if(line==='pong')pong++;
+    const wave=/^red:(\d{1,3}) green:(\d{1,3}) blue:(\d{1,3})$/.exec(line);
+    if(!wave)continue;
+    const rgb=wave.slice(1).map(Number), phase=phases.get(rgb.join(','));
+    points.push(rgb);
+    if(phase===undefined){bad++;previous=-1;run=0;continue;}
+    run=previous>=0&&phase===(previous+1)%100?run+1:1;
+    longest=Math.max(longest,run);previous=phase;
+  }
+  const ids=Array.from(new Set(reports.map(h=>h.id)));
+  const row=(name,state,detail)=>rows.push({name,state,detail});
+  const mismatch=expected&&expected!==ids[0];
+  row("编译 ID",!ids.length?'wait':ids.length>1||mismatch?'bad':expected?'good':'wait',
+    !ids.length?'未找到状态报告':ids.length>1?'出现多个 ID，请清空后重新采集':ids[0]+(mismatch?' 与预期不符':expected?' 与预期一致':'，请核对构建记录'));
+  const cError=reports.some(h=>h.c!=='OK');
+  row("C17",!ids.length?'wait':cError?'bad':'good',!ids.length?'缺少报告':cError?'收到 FAIL':'波形计算自检正常');
+  const live=reports.filter(h=>h.timer==='OK');
+  const stalled=reports.some(h=>h.timer==='FAIL')||live.some((h,i)=>i>0&&h.count<live[i-1].count);
+  const moving=live.length>=2&&live[live.length-1].count>live[0].count;
+  row("定时器",stalled?'bad':moving?'good':'wait',stalled?'计数回退或定时器报告失败，请核对是否重启':moving?
+    '计数从 '+live[0].count+' 增至 '+live[live.length-1].count:'请保留两次间隔至少 3 秒的正常报告');
+  row("串口响应",pong?'good':'wait',pong?'收到 '+pong+' 次 pong':'未见 pong，请发送 ping');
+  row("三路波形",bad?'bad':longest>=10?'good':'wait',bad?'有 '+bad+' 组数值不符合 S3Bench 三角波':
+    points.length?'共 '+points.length+' 组，最长连续 '+longest+' 组'+(longest<10?'，连续样本不足 10 组':''):'未见波形，请发送 plot');
+  const state=rows.some(r=>r.state==='bad')?'bad':rows.every(r=>r.state==='good')?'good':'wait';
+  return {state,rows,points:points.slice(-200)};
+}
+</script>
+<script>
+const byId=id=>document.getElementById(id);
+const file=byId('file'), expected=byId('id'), rows=byId('rows'), statusLine=byId('status'), ctx=byId('plot').getContext('2d');
+let data=null, generation=0;
+function clear(message){
+  statusLine.textContent=message; statusLine.className=''; rows.textContent='';
+  ctx.clearRect(0,0,920,260); byId('chart').hidden=true;
+}
+function render(){
+  if(data===null)return;
+  const id=expected.value.trim();
+  if(id&&!/^[0-9]{1,20}$/.test(id)){clear('编译 ID 仅可填写数字');return;}
+  const result=analyze(data,id);
+  clear({good:'五项日志检查通过',bad:'发现异常，请查看明细',wait:'尚有项目需要核对'}[result.state]);
+  statusLine.className=result.state;
+  for(const item of result.rows){
+    const line=document.createElement('div'), label=document.createElement('strong'), value=document.createElement('span');
+    line.className='row';label.textContent=item.name;value.className=item.state;
+    value.textContent={good:'✓ ',bad:'异常 · ',wait:'待核对 · '}[item.state]+item.detail;
+    line.append(label,value);rows.append(line);
+  }
+  if(result.points.length<2)return;
+  byId('chart').hidden=false;
+  ctx.strokeStyle='#365064';ctx.lineWidth=1;
+  for(let y=20;y<=240;y+=55){ctx.beginPath();ctx.moveTo(10,y);ctx.lineTo(910,y);ctx.stroke();}
+  ['#ff8089','#6ce4a4','#74b9ff'].forEach((color,k)=>{
+    ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();
+    result.points.forEach((v,i)=>ctx.lineTo(10+900*i/(result.points.length-1),240-2.2*Math.min(v[k],100)));
+    ctx.stroke();
+  });
+}
+file.onchange=async()=>{
+  const token=++generation, input=file.files[0];
+  data=null;clear('等待选择日志');
+  if(!input)return;
+  if(input.size>2*1024*1024){clear('文件超过 2 MiB，请选择日志，切勿选择固件镜像。');return;}
+  try{
+    const text=await input.text();
+    if(token!==generation)return;
+    data=text;render();
+  }catch(e){if(token===generation)clear('无法读取，请重新选择 TXT 或原始接收 BIN。');}
+};
+expected.onchange=render;
+byId('reset').onclick=()=>{generation++;file.value='';expected.value='';data=null;clear('等待选择日志');};
+</script>
+</html>

@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries><package android:name="com.example.pocketandroidide" /></queries>
     <application android:allowBackup="false" android:label="Embedded IPC test fixture" android:testOnly="true">
+        <activity android:name=".FixtureWarmupActivity" android:exported="true" android:theme="@android:style/Theme.NoDisplay" />
         <service android:name=".FixtureService" android:exported="true" android:process=":fixture">
             <intent-filter><action android:name="org.pocketide.pack.v1.LANGUAGE_PACK" /><action android:name="org.pocketide.pack.embedded.v1.BUILD" /></intent-filter>
             <meta-data android:name="org.pocketide.pack.v1.MANIFEST" android:resource="@raw/pack_manifest" />

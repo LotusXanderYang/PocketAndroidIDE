@@ -4,7 +4,9 @@
 
 A lightweight coding workspace for ARM64 Android tablets. The IDE handles editing, project files, and task views; separately installed language packs provide Python and C/C++ execution, builds, and debugging.
 
-**Current IDE version: `0.3.0-alpha.1` (preview)** · Android API 26+ · ARM64
+**[ESP32-S3 M23 pre-release · IDE 0.25.6 + Arduino pack 0.9.1](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.25.6-esp32-m23)** · [Setup and S3Bench](docs/ESP32-S3-M23-TEST-2026-12-27.md)
+
+**Python and C/C++ preview · `0.3.0-alpha.1`** · Android API 26+ · ARM64
 
 This preview adds optional Python library APKs, NumPy and Matplotlib bundles, and image previews inside the IDE. Language Pack API v1 remains compatible with the existing C/C++ pack.
 
@@ -63,8 +65,12 @@ NumPy calculations, repeated runs, and debugging were confirmed by the tablet us
 
 For extension authors, the release includes [Extension-APIs-v1.zip](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v0.3.0-alpha.1/Extension-APIs-v1.zip): both [Language Pack API v1](docs/language-pack-api/v1/README.md) and [Python Library APK API v1](docs/python-library-api/v1/README.md), their AI prompts, schemas, SDK, and templates. It is a reference kit for a matching repository checkout.
 
-## ESP32-S3 development milestone
+## ESP32-S3 · M23 · 0.25.6
 
-The source now includes an optional Arduino ESP32-S3 language pack and an embedded-build API extension. The host provides USB flashing, serial monitoring, progress dialogs, and source diagnostics. The user confirmed phone compilation, flashing, serial I/O, the revised device UI, progress displays, and onboard RGB color cycling. See the [M2 status and build guide](docs/ESP32-S3-M2-STATUS.md) and [RGB example](examples/esp32s3/RgbCycle.cpp).
+Pair IDE `0.25.6-m23` with the optional Arduino pack `0.9.1-m23` for local builds, flashing and serial monitoring on ARM64 Android. Keep the existing pack if it matches this version. The public [M2 pre-release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2) covers the earlier single-file C++ workflow.
 
-This remains an experimental single-file C++ profile: Core 3.0.7, 4 MiB Quad Flash, no PSRAM. APKs are available in the [ESP32 M2 pre-release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2); the existing preview and pack index above are unchanged.
+- Build multi-file C++, multi-tab .ino sketches and GNU C17 modules. Use 14 bundled libraries, incremental compilation and cross-file diagnostics.
+- Compare firmware, update the application partition, archive builds and export serial logs and plots. Project ZIP imports create editable copies.
+- Use native USB-OTG, Arduino Core 3.0.7, a 4 MiB Quad Flash layout and PSRAM disabled. Back up data before flashing. A full write replaces the first 4 MiB.
+
+See [setup and S3Bench](docs/ESP32-S3-M23-TEST-2026-12-27.md), [release notes](docs/RELEASE-0.25.6-esp32-m23.md), [pack builds](packs/arduino-esp32/README.md) and the [embedded build API](docs/language-pack-api/embedded-v1/README.md). The serial monitor stops on disconnect. After reconnecting the board, [press RESET once and open the monitor manually](docs/ESP32-S3-M23-RESET.md).

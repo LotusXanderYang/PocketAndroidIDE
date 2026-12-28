@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** A SAF document tree. The document provider remains the source of truth. */
+/** An authorized SAF tree or a project copy owned by this app. */
 final class WorkspaceFiles {
     static final class CreationUnavailableException extends IOException {
         CreationUnavailableException(String message) { super(message); }
@@ -69,8 +69,32 @@ final class WorkspaceFiles {
     private final Uri tree;
     private final Uri root;
     private final String name;
+    private final File local;
+
+    static File copies(Context context) {
+        return new File(context.getFilesDir(), "arduino-projects");
+    }
+
+    static WorkspaceFiles restore(Context context, Uri saved) throws IOException {
+        if ("file".equals(saved.getScheme())) return new WorkspaceFiles(context, new File(saved.getPath()));
+        return new WorkspaceFiles(context, saved);
+    }
+
+    WorkspaceFiles(Context context, File project) throws IOException {
+        resolver = context.getContentResolver();
+        local = project.getCanonicalFile();
+        if (!copies(context).getCanonicalFile().equals(local.getParentFile())
+                || !local.isDirectory() || Files.isSymbolicLink(project.toPath())
+                || local.getName().startsWith(".")) throw new IOException("无法打开 IDE 工程副本");
+        tree = root = Uri.fromFile(local);
+        name = local.getName();
+    }
+
+    boolean isLocal() { return local != null; }
 
     WorkspaceFiles(Context context, Uri tree) throws IOException {
+        local = null;
+        if (!"content".equals(tree.getScheme())) throw new IOException("无效的工作区授权");
         this.resolver = context.getContentResolver();
         this.tree = tree;
         this.root = DocumentsContract.buildDocumentUriUsingTree(tree,
@@ -129,6 +153,16 @@ final class WorkspaceFiles {
 
     private List<Entry> children(Uri parent, String prefix) throws IOException {
         ArrayList<Entry> result = new ArrayList<>();
+        if (local != null) {
+            File[] files = (prefix.isEmpty() ? local : safeChild(local, prefix)).listFiles();
+            if (files == null) throw new IOException("无法列出工程目录 " + prefix);
+            for (File file : files) {
+                if (Files.isSymbolicLink(file.toPath())) continue;
+                String path = prefix.isEmpty() ? file.getName() : prefix + "/" + file.getName();
+                result.add(new Entry(path, Uri.fromFile(file), file.isDirectory(), file.length()));
+            }
+            return result;
+        }
         String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE,
@@ -179,6 +213,11 @@ final class WorkspaceFiles {
         if (parent == null || !parent.directory) throw new IOException("目标文件夹不存在");
         String path = parentPath.isEmpty() ? filename : parentPath + "/" + filename;
         if (find(path) != null) throw new IOException("同名文件或文件夹已存在");
+        if (local != null) {
+            File file = safeChild(local, path);
+            if (!(directory ? file.mkdir() : file.createNewFile())) throw new IOException("无法创建 " + path);
+            return new Entry(path, Uri.fromFile(file), directory, 0);
+        }
         String mime = directory ? DocumentsContract.Document.MIME_TYPE_DIR
                 : mimeType(filename);
         try {
@@ -236,6 +275,16 @@ final class WorkspaceFiles {
 
     void write(Entry entry, byte[] bytes) throws IOException {
         if (entry.directory) throw new IOException("不能写入文件夹");
+        if (local != null) {
+            File file = safeChild(local, entry.path);
+            File temp = File.createTempFile(".save-", ".tmp", file.getParentFile());
+            try {
+                Files.write(temp.toPath(), bytes);
+                Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(temp.toPath()); }
+            return;
+        }
         try (OutputStream out = resolver.openOutputStream(entry.uri, "wt")) {
             if (out == null) throw new IOException("无法写入文件");
             out.write(bytes);
@@ -246,6 +295,10 @@ final class WorkspaceFiles {
         Entry entry = find(path);
         if (entry == null) throw new IOException("文件已不在工作区内");
         if (entry.directory) throw new IOException("只能删除文件，不能删除文件夹");
+        if (local != null) {
+            Files.delete(safeChild(local, path).toPath());
+            return;
+        }
         try {
             if (!DocumentsContract.deleteDocument(resolver, entry.uri))
                 throw new IOException("文档提供者拒绝删除文件");

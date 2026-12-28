@@ -2,6 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'org.pocketide.embeddedfixture'
     compileSdk 35
+    sourceSets.main.assets.srcDir rootProject.file('packaging/esp32-android/standard-assets')
     defaultConfig {
         applicationId 'org.pocketide.embeddedfixture'
         minSdk 26

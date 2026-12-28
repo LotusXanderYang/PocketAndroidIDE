@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usb_after_reset">本次烧录成功后，按 RESET 自动启动串口监视</string>
+    <string name="usb_manual_reset">自动监视需要只连接一块可读取 USB 序列号的开发板。请在 RESET 后手动启动监视。</string>
+    <string name="serial_settings">串口设置</string>
+    <string name="serial_mode_text">串口</string>
+    <string name="serial_mode_hex">HEX</string>
+    <string name="serial_baud">波特率</string>
+    <string name="serial_send">发送格式</string>
+    <string name="serial_receive">接收格式</string>
+    <string name="serial_ending">发送行尾</string>
+    <string name="serial_timestamp">显示接收时间戳</string>
+    <string name="serial_follow">自动滚动到最新消息</string>
+    <string name="serial_reset_notice">开发板已接回。请短按 RESET，再打开串口监视。</string>
+    <string name="serial_text_help">每次最多 1024 个 UTF-8 字节，行尾另计。</string>
+    <string name="serial_hex_help">例如 00 FF 0D 0A。按原始字节发送，最多 1024 字节，不追加行尾。</string>
+    <string name="serial_baud_help">波特率在下次启动监视时生效。原生 USB CDC 设备可能忽略此设置。识别与烧录保持原参数。</string>
+    <string name="serial_apply">应用</string>
+    <string name="serial_command_hex">按 HEX 发送</string>
+    <string name="serial_command_notice">命令保存在本机，避免收藏密码等敏感内容。HEX 按字节发送，不追加行尾。</string>
+    <string name="serial_export_raw">导出原始接收数据 BIN</string>
+    <string name="serial_export_note">预览末尾 800 字符。TXT 保留接收时的显示格式，最多保留 256 K 个字符。BIN 只含最近 1 MiB 收到的原始字节，不受筛选影响。清空设备输出会清空内存日志。请留意日志中的私密信息。</string>
+    <string name="serial_export_counts">快照累计接收 %1$d 字节 · 保留 %2$d 字节\n%3$s当前文本 %4$d 字节</string>
+    <string name="serial_defaults">恢复默认</string>
+    <string name="serial_input_hex">HEX · 00 FF 0D 0A</string>
+    <string name="serial_input_text">文本 · %1$s</string>
+    <string-array name="serial_formats">
+        <item>UTF-8 文本</item>
+        <item>HEX 十六进制</item>
+    </string-array>
+    <string-array name="serial_endings">
+        <item>无行尾</item>
+        <item>LF</item>
+        <item>CR</item>
+        <item>CRLF</item>
+    </string-array>
+</resources>

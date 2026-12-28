@@ -25,6 +25,10 @@ public final class UsbCdcTransport implements SerialTransport {
         return device.getVendorId() == 0x303a && cdcControls(device).size() == 1;
     }
     public UsbCdcTransport(UsbManager manager, UsbDevice device) throws IOException {
+        this(manager,device,SerialMonitor.DEFAULT_BAUD);
+    }
+    public UsbCdcTransport(UsbManager manager, UsbDevice device, int baud) throws IOException {
+        byte[] coding = SerialMonitor.lineCoding(baud);
         if (!candidate(device)) throw new IOException("请选择 Espressif 原生 CDC 接口；UART 桥接或 DFU 暂不支持");
         control = cdcControls(device).get(0);
         List<UsbInterface> candidates = new ArrayList<>();
@@ -49,7 +53,6 @@ public final class UsbCdcTransport implements SerialTransport {
         try {
             if (!connection.claimInterface(control, true) || !connection.claimInterface(data, true))
                 throw new IOException("无法独占 USB CDC 接口");
-            byte[] coding = {0, (byte) 0xc2, 1, 0, 0, 0, 8}; // 115200 / 8N1
             if (connection.controlTransfer(0x21, 0x20, 0, control.getId(), coding, 7, 1000) != 7
                     || connection.controlTransfer(0x21, 0x22, 1, control.getId(), null, 0, 1000) < 0)
                 throw new IOException("CDC 控制请求失败");

@@ -6,6 +6,7 @@ import android.os.*;
 import org.pocketide.pack.v1.*;
 import org.pocketide.pack.embedded.v1.*;
 import org.pocketide.esp32.SketchSource;
+import org.pocketide.esp32.SketchProject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
@@ -19,6 +20,7 @@ public abstract class CompilerPackService extends Service {
     private volatile WaitTask waiting;
 
     protected abstract byte[] compileSource(String source, BooleanSupplier cancelled, Consumer<String> log) throws Exception;
+    protected abstract byte[] compileProject(SketchProject project, BooleanSupplier cancelled, Consumer<String> log) throws Exception;
 
     private void caller() {
         int uid = Binder.getCallingUid();
@@ -54,6 +56,25 @@ public abstract class CompilerPackService extends Service {
                 close(input); close(output); throw new IllegalArgumentException("Invalid request");
             }
             String operation = request.getString(PackContract.OPERATION, "");
+            if (EmbeddedContract.CACHE_INFO.equals(operation) || EmbeddedContract.CACHE_CLEAR.equals(operation)) {
+                try (OutputStream stream = new ParcelFileDescriptor.AutoCloseOutputStream(output)) {
+                    long bytes;
+                    synchronized (CompilerPackService.this) {
+                        if (active!=null || waiting!=null) throw new IOException("语言包正忙，请稍后重试");
+                        org.pocketide.esp32.ObjectCache cache=new org.pocketide.esp32.ObjectCache(getCacheDir(),"");
+                        if (EmbeddedContract.CACHE_CLEAR.equals(operation)) cache.clear();
+                        bytes=cache.sizeBytes();
+                    }
+                    stream.write(Long.toString(bytes).getBytes(StandardCharsets.UTF_8));
+                    stream.flush();
+                    callback.finished(result(taskId,PackContract.OK,"",""));
+                } catch(IOException error) {
+                    try { callback.finished(result(taskId,PackContract.ERROR,"CACHE_IO",String.valueOf(error.getMessage()))); }
+                    catch(RemoteException ignored) { }
+                } catch(RemoteException ignored) { }
+                finally {close(input); close(output);}
+                return;
+            }
             if ("testWait".equals(operation)) {
                 synchronized (CompilerPackService.this) {
                     if (waiting != null || active != null) { close(input); close(output); throw new IllegalStateException("Busy"); }
@@ -83,13 +104,16 @@ public abstract class CompilerPackService extends Service {
             }
             String taskId = request.getString(PackContract.TASK_ID, "");
             String sourceSha = request.getString(EmbeddedContract.SOURCE_SHA256, "");
+            String format = request.getString(EmbeddedContract.SOURCE_FORMAT, "");
             if (!id(taskId) || request.getInt(PackContract.VERSION) != 1 || !sourceSha.matches("[0-9a-f]{64}")
+                    || (!format.isEmpty() && !EmbeddedContract.PROJECT_FORMAT.equals(format))
                     || !EmbeddedContract.PROFILE.equals(request.getString(EmbeddedContract.PROFILE_ID))) {
                 close(source); close(firmware); throw new IllegalArgumentException("Invalid embedded request");
             }
             synchronized (CompilerPackService.this) {
                 if (active != null || waiting != null) { close(source); close(firmware); throw new IllegalStateException("Busy"); }
                 BuildTask task = new BuildTask(taskId, Binder.getCallingUid(), sourceSha, source, firmware, callback);
+                task.multi = !format.isEmpty();
                 active = task;
                 try { callback.asBinder().linkToDeath(task.death, 0); }
                 catch (RemoteException died) { active = null; task.cancel(); return; }
@@ -111,6 +135,7 @@ public abstract class CompilerPackService extends Service {
         final IBinder.DeathRecipient death = this::cancel;
         volatile Thread thread;
         int logBytes;
+        boolean multi;
         BuildTask(String id, int owner, String sha, ParcelFileDescriptor source, ParcelFileDescriptor sink, IEmbeddedCallback callback) {
             this.id=id; this.owner=owner; this.sha=sha; this.source=source; this.sink=sink; this.callback=callback;
         }
@@ -129,11 +154,18 @@ public abstract class CompilerPackService extends Service {
         }
         @Override public void run() {
             thread=Thread.currentThread();
+            SketchProject project = null;
             try {
-                check(); String text;
-                try(InputStream input=new ParcelFileDescriptor.AutoCloseInputStream(source)){text=SketchSource.read(input);}
-                if(!sha.equals(SketchSource.sha256(text)))throw new IOException("SOURCE_HASH_MISMATCH");
-                check(); byte[] image=compileSource(text,cancelled::get,this::log); check();
+                check(); String text = null;
+                try(InputStream input=new ParcelFileDescriptor.AutoCloseInputStream(source)){
+                    if (multi) project = SketchProject.read(input);
+                    else text=SketchSource.read(input);
+                }
+                if(!sha.equals(multi ? project.sha256 : SketchSource.sha256(text)))throw new IOException("SOURCE_HASH_MISMATCH");
+                check();
+                byte[] image = multi ? compileProject(project,cancelled::get,this::log)
+                        : compileSource(text,cancelled::get,this::log);
+                check();
                 if(image.length!=EmbeddedContract.FIRMWARE_BYTES)throw new IOException("Unexpected firmware size");
                 try(OutputStream output=new ParcelFileDescriptor.AutoCloseOutputStream(sink)) {
                     for(int at=0;at<image.length;at+=65536){check();output.write(image,at,Math.min(65536,image.length-at));}
@@ -145,7 +177,18 @@ public abstract class CompilerPackService extends Service {
             } catch(Exception failure) {
                 boolean stop=cancelled.get() || failure instanceof InterruptedException || failure instanceof CancellationException;
                 String message=String.valueOf(failure.getMessage()); if(!stop)log(message);
-                finish(result(id,stop?PackContract.CANCELLED:PackContract.ERROR,stop?"CANCELLED":"BUILD_FAILED",message));
+                Bundle failureResult = result(id,stop?PackContract.CANCELLED:PackContract.ERROR,stop?"CANCELLED":"BUILD_FAILED",message);
+                if (multi) {
+                    failureResult.remove(PackContract.LINE);
+                    failureResult.remove(PackContract.COLUMN);
+                    SketchProject.Diagnostic error = project == null ? null : project.firstError(message);
+                    if (error != null) {
+                        failureResult.putString(EmbeddedContract.ERROR_PATH,error.path);
+                        failureResult.putInt(PackContract.LINE,error.line);
+                        failureResult.putInt(PackContract.COLUMN,error.column);
+                    }
+                }
+                finish(failureResult);
             } finally {
                 close(source);close(sink);callback.asBinder().unlinkToDeath(death,0);
                 synchronized(CompilerPackService.this){if(active==this)active=null;}

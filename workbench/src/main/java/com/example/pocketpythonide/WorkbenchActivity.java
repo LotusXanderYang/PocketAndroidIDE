@@ -100,12 +100,32 @@ public abstract class WorkbenchActivity extends Activity {
     protected boolean canBuildFile(String name) { return false; }
     protected boolean canAnalyzeFile(String name) { return false; }
     protected boolean canCompleteFile(String name) { return false; }
+    protected java.util.concurrent.Callable<PythonCompletions.Result> localSuggestions(String name,String source,int cursor) {
+        return null;
+    }
+    protected final int currentCursor(){return editor==null?-1:editor.getSelectionStart();}
     protected boolean canDebugFile(String name) { return false; }
     protected boolean embeddedWorkspace() { return false; }
+    protected boolean projectMode() { return false; }
+    protected boolean handleSaveFailure(String message) { return false; }
+    protected final WorkspaceFiles currentFolderTree() { return workspaceFiles; }
+    protected final boolean saveBeforeSwitch() { return saveScript(false); }
+    protected final void refreshWorkspaceFile(String path) {
+        if(path.equals(filename))loadScript(path,false);
+        else refreshFiles();
+    }
+    protected void addBuildOptions(android.view.Menu menu) { }
+    protected void addSourceActions(android.view.Menu menu,String path) { }
+    protected java.util.concurrent.Callable<String> prepareProjectBuild(String name, String source,
+            WorkspaceFiles folder, File internal) { return null; }
+    protected String buildDiagnostic() { return null; }
+    protected void clearBuildDiagnostic() { }
+    protected void jumpToBuildDiagnostic() { }
     protected View createDevicePanel() { return null; }
     protected void openDeviceTools(View anchor) { showDevicePanel(); }
     protected void clearDeviceOutput() { }
     protected void uploadFirmware() { }
+    protected void buildAndUpload() { }
     protected boolean cancelDeviceTasks() { return false; }
     protected void onEditorContentChanged(String path, String workspaceKey, String source) { }
     protected String defaultNewFilename() { return "script.py"; }
@@ -114,6 +134,13 @@ public abstract class WorkbenchActivity extends Activity {
     protected final boolean editorTaskActive() { return activeRun != null && !activeRun.isDone(); }
     protected final int workspaceTextColor() { return TEXT; }
     protected final String currentSource() { return editor == null ? "" : editor.getText().toString(); }
+    protected final boolean insertSourceText(String expected,int offset,String text) {
+        if(editor==null||!editor.isEnabled()||offset<0||offset>expected.length()||!currentSource().equals(expected))return false;
+        int start=editor.getSelectionStart(),end=editor.getSelectionEnd();
+        editor.getText().insert(offset,text);
+        if(start>=0&&end>=0)editor.setSelection(start>=offset?start+text.length():start,end>=offset?end+text.length():end);
+        return true;
+    }
     protected final String currentWorkspaceKey() { return workspaceKey(); }
     protected final void showDevicePanel() { showConsoleTab("设备"); }
     protected final void showCompilerOutput() { showConsoleTab("输出"); }
@@ -261,9 +288,11 @@ public abstract class WorkbenchActivity extends Activity {
         if (filename.endsWith(".py") && editorArea.getVisibility() == View.VISIBLE)
             completions.update();
         else if (editorArea.getVisibility() == View.VISIBLE && cppFilename(filename)
-                && canCompleteFile(filename))
+                && canCompleteFile(filename)) {
+            if (requestLocalSuggestions()) return;
             completions.show(CppCompletions.suggest(editor.getText().toString(),
                     editor.getSelectionStart(), cppDialect(filename)));
+        }
         else completions.dismiss();
     };
     private TextView filenameView, breadcrumbView, outputView, consoleState, cursorView, runButton, lineNumbers;
@@ -274,6 +303,14 @@ public abstract class WorkbenchActivity extends Activity {
     private View devicePanel;
     private TextView buildButton, debugButton, uploadButton, devicesButton;
     private TextView cancelTaskButton;
+    private TextView diagnosticButton;
+    protected final void refreshBuildDiagnostic() {
+        if (diagnosticButton == null) return;
+        String location = buildDiagnostic();
+        boolean show = location != null && ("构建记录".equals(consoleTab) || "问题".equals(consoleTab));
+        diagnosticButton.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (show) diagnosticButton.setText(location);
+    }
     private TextView folderLabel, commandCenter;
     private LinearLayout fileList;
     private CodeMinimapView minimap;
@@ -307,7 +344,7 @@ public abstract class WorkbenchActivity extends Activity {
         String savedTree = getPreferences(MODE_PRIVATE).getString(WORKSPACE_PREF, null);
         if (savedTree != null) {
             try {
-                workspaceFiles = new WorkspaceFiles(this, Uri.parse(savedTree));
+                workspaceFiles = WorkspaceFiles.restore(this, Uri.parse(savedTree));
                 filename = "";
             } catch (Exception e) {
                 getPreferences(MODE_PRIVATE).edit().remove(WORKSPACE_PREF).apply();
@@ -546,8 +583,9 @@ public abstract class WorkbenchActivity extends Activity {
         if(enlarged)brand.setVisibility(View.GONE);
         TextView files = toolbarAction("文件 ▾", v -> {
             PopupMenu menu = new PopupMenu(this, v);
+            addBuildOptions(menu.getMenu());
             String[] actions=embeddedWorkspace()?new String[]{"新建草稿","新建文件夹","打开文件","打开文件夹",
-                    "关闭文件夹","保存文件","删除当前文件","导入草稿","显示/隐藏文件面板","编译当前草稿","字体大小","小地图"}:new String[]{"新建脚本", "新建文件夹", "打开脚本", "打开文件夹",
+                    "关闭文件夹","保存文件","删除当前文件","导入草稿","显示/隐藏文件面板",projectMode()?"编译工程":"编译当前草稿","字体大小","小地图"}:new String[]{"新建脚本", "新建文件夹", "打开脚本", "打开文件夹",
                     "关闭文件夹", "保存脚本", "删除当前文件", "导入旧脚本", "显示/隐藏文件面板",
                     "检查当前文件", "补全建议", "构建当前文件", "字体大小", "小地图"};
             for (String name : actions)
@@ -583,6 +621,7 @@ public abstract class WorkbenchActivity extends Activity {
         debugButton = toolbarAction("调试", v -> debugCurrent());
         debugButton.setVisibility(embeddedWorkspace() ? View.GONE : View.VISIBLE); bar.addView(debugButton, size(-2, -1));
         uploadButton = toolbarAction("烧录", v -> uploadFirmware());
+        uploadButton.setOnLongClickListener(v -> { buildAndUpload(); return true; });
         uploadButton.setVisibility(embeddedWorkspace() ? View.VISIBLE : View.GONE); bar.addView(uploadButton, size(-2, -1));
         devicesButton = toolbarAction("设备", this::openDeviceTools);
         devicesButton.setContentDescription("设备工具菜单");
@@ -729,6 +768,7 @@ public abstract class WorkbenchActivity extends Activity {
             case "粘贴": editor.onTextContextMenuItem(android.R.id.paste); break;
             case "资源管理器": toggleSidebar(); break;
             case "显示/隐藏文件面板": toggleSidebar(); break;
+            case "编译工程":
             case "编译当前草稿":
             case "构建当前文件": buildCurrent(); break;
             case "检查当前文件": checkCurrent(); break;
@@ -1286,8 +1326,7 @@ public abstract class WorkbenchActivity extends Activity {
         String name = filename.toLowerCase(java.util.Locale.ROOT);
         boolean light = "light".equals(getPreferences(MODE_PRIVATE)
                 .getString("ide_theme", "dark"));
-        if (name.endsWith(".c") || name.endsWith(".cpp") || name.endsWith(".cc")
-                || name.endsWith(".cxx") || name.endsWith(".h") || name.endsWith(".hpp")) {
+        if (cppFilename(name)) {
             if (customSyntaxPalette) CppHighlighter.apply(editor.getText(), syntaxPalette);
             else CppHighlighter.apply(editor.getText(), light);
         } else {
@@ -1805,7 +1844,13 @@ public abstract class WorkbenchActivity extends Activity {
             if (completions != null) completions.dismiss();
         });
         code.setSelectionListener(() -> { updateCursor(); scheduleCompletion(); });
-        code.setCompletionKeyListener((keyCode, event) -> completions.onKey(keyCode, event));
+        code.setCompletionKeyListener((keyCode, event) -> {
+            if(keyCode==android.view.KeyEvent.KEYCODE_SPACE&&event.isCtrlPressed()&&cppFilename(filename)
+                    &&embeddedWorkspace()){
+                completeCurrent();return true;
+            }
+            return completions.onKey(keyCode,event);
+        });
         code.setOnFocusChangeListener((view, hasFocus) -> {
             if (!hasFocus) completions.dismiss();
         });
@@ -1817,9 +1862,7 @@ public abstract class WorkbenchActivity extends Activity {
             @Override public void afterTextChanged(Editable s) {
                 boolean light = modernUi() && "light".equals(
                         getPreferences(MODE_PRIVATE).getString("ide_theme", "dark"));
-                if (filename.endsWith(".c") || filename.endsWith(".cpp")
-                        || filename.endsWith(".cc") || filename.endsWith(".cxx")
-                        || filename.endsWith(".h") || filename.endsWith(".hpp")) {
+                if (cppFilename(filename)) {
                     if (modernUi() && customSyntaxPalette)
                         CppHighlighter.apply(s, syntaxPalette);
                     else CppHighlighter.apply(s, light);
@@ -1938,6 +1981,7 @@ public abstract class WorkbenchActivity extends Activity {
             else if ("设备".equals(consoleTab)) clearDeviceOutput();
             else {
                 lastOutput = ""; lastProblem = "尚无问题"; buildRecords.clear();
+                clearBuildDiagnostic();
                 showConsoleTab(consoleTab);
             }
         }), size(-2, -1));
@@ -1946,6 +1990,11 @@ public abstract class WorkbenchActivity extends Activity {
         headingScroll.setFillViewport(true); headingScroll.setHorizontalScrollBarEnabled(false); headingScroll.addView(heading);
         pane.addView(headingScroll, size(-1, dp(48)));
         pane.addView(divider(false));
+        diagnosticButton = toolbarAction("", v -> jumpToBuildDiagnostic());
+        diagnosticButton.setSingleLine(true);
+        diagnosticButton.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        diagnosticButton.setVisibility(View.GONE);
+        pane.addView(diagnosticButton, size(-1, dp(48)));
         consoleOutputScroll = new ScrollView(this);
         consoleOutputScroll.setFillViewport(true);
         outputView = label("", 13, TEXT, false);
@@ -1969,6 +2018,7 @@ public abstract class WorkbenchActivity extends Activity {
 
     private void showConsoleTab(String name) {
         consoleTab = name;
+        refreshBuildDiagnostic();
         if (modernUi()) {
             String[] names = {"输出", "问题", "构建记录", embeddedWorkspace() ? "设备" : "调试"};
             for (int index = 0; index < names.length; index++) {
@@ -2152,8 +2202,8 @@ public abstract class WorkbenchActivity extends Activity {
 
     private void showFileActions(View anchor, String path) {
         PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add("删除文件…");
-        menu.setOnMenuItemClickListener(item -> {
+        addSourceActions(menu.getMenu(),path);
+        menu.getMenu().add("删除文件…").setOnMenuItemClickListener(item -> {
             promptDeleteFile(path);
             return true;
         });
@@ -2215,6 +2265,30 @@ public abstract class WorkbenchActivity extends Activity {
         if (pendingCompletion != null) pendingCompletion.cancel(true);
         if (!filename.endsWith(".py")) completions.dismiss();
         editor.postDelayed(completionTask, 120);
+    }
+
+    private boolean requestLocalSuggestions(){
+        String name=filename,source=editor.getText().toString();
+        int cursor=editor.getSelectionStart();
+        java.util.concurrent.Callable<PythonCompletions.Result> task=localSuggestions(name,source,cursor);
+        if(task==null)return false;
+        if(!editor.hasFocus()||cursor<0||cursor!=editor.getSelectionEnd())return true;
+        int generation=++completionGeneration;
+        String key=workspaceKey();
+        if(pendingCompletion!=null)pendingCompletion.cancel(true);
+        pendingCompletion=completionWorker.submit(()->{
+            try{
+                PythonCompletions.Result result=task.call();
+                if(Thread.currentThread().isInterrupted())return;
+                runOnUiThread(()->{
+                    if(!isDestroyed()&&generation==completionGeneration&&name.equals(filename)
+                            &&key.equals(workspaceKey())&&editorArea.getVisibility()==View.VISIBLE
+                            &&source.contentEquals(editor.getText())&&embeddedWorkspace())
+                        completions.show(result);
+                });
+            }catch(Exception ignored){ /* Completion is optional, even when a folder becomes unavailable. */ }
+        });
+        return true;
     }
 
     private void requestPackCompletion() {
@@ -2297,12 +2371,12 @@ public abstract class WorkbenchActivity extends Activity {
     }
 
     private static boolean cppFilename(String path) {
-        return path.endsWith(".c") || path.endsWith(".cpp") || path.endsWith(".cc")
+        return path.toLowerCase(java.util.Locale.ROOT).endsWith(".ino") || path.endsWith(".c") || path.endsWith(".cpp") || path.endsWith(".cc")
                 || path.endsWith(".cxx") || path.endsWith(".h") || path.endsWith(".hpp");
     }
 
     private static boolean cppDialect(String path) {
-        return path.endsWith(".cpp") || path.endsWith(".cc")
+        return path.toLowerCase(java.util.Locale.ROOT).endsWith(".ino") || path.endsWith(".cpp") || path.endsWith(".cc")
                 || path.endsWith(".cxx") || path.endsWith(".hpp");
     }
 
@@ -2531,7 +2605,7 @@ public abstract class WorkbenchActivity extends Activity {
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                 | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        if (workspaceFiles != null)
+        if (workspaceFiles != null && !workspaceFiles.isLocal())
             intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
                     workspaceFiles.treeUri());
         try { startActivityForResult(intent, OPEN_FOLDER_REQUEST); }
@@ -2662,24 +2736,30 @@ public abstract class WorkbenchActivity extends Activity {
         }
         try {
             getContentResolver().takePersistableUriPermission(tree, flags);
-            WorkspaceFiles next = new WorkspaceFiles(this, tree);
-            workspaceFiles = next;
-            getPreferences(MODE_PRIVATE).edit().putString(WORKSPACE_PREF, tree.toString()).apply();
-            history.clear();
-            openTabs.clear();
-            historyIndex = -1;
-            expandedFolders.clear();
-            currentFolder = "";
-            filename = "";
-            loadedHash = null;
-            editor.setText("");
-            outputView.setText("");
-            editorArea.setVisibility(View.INVISIBLE);
-            updateFilename();
-            refreshFiles();
-            if (compact && sidebar.getVisibility() != View.VISIBLE) toggleSidebar();
-            Toast.makeText(this, "已打开工作区：" + next.name(), Toast.LENGTH_SHORT).show();
+            activateFolder(new WorkspaceFiles(this, tree), "");
         } catch (Exception e) { showError("打开文件夹失败：" + e.getMessage()); }
+    }
+
+    protected final void activateFolder(WorkspaceFiles next, String entry) {
+        workspaceFiles = next;
+        getPreferences(MODE_PRIVATE).edit().putString(WORKSPACE_PREF, next.treeUri().toString()).apply();
+        history.clear();
+        openTabs.clear();
+        historyIndex = -1;
+        expandedFolders.clear();
+        currentFolder = "";
+        filename = "";
+        loadedHash = null;
+        editor.setText("");
+        outputView.setText("");
+        editorArea.setVisibility(View.INVISIBLE);
+        updateFilename();
+        if (!entry.isEmpty()) {
+            expandParents(entry);
+            loadScript(entry);
+        } else refreshFiles();
+        if (compact && (sidebar.getVisibility() == View.VISIBLE) != entry.isEmpty()) toggleSidebar();
+        Toast.makeText(this, "已打开工作区：" + next.name(), Toast.LENGTH_SHORT).show();
     }
 
     private void closeFolder() {
@@ -2909,7 +2989,11 @@ public abstract class WorkbenchActivity extends Activity {
                 if (loadedHash != null && !Arrays.equals(loadedHash,
                         hash(workspaceFiles.read(entry, 2 * 1024 * 1024))))
                     throw new IOException("文件已被外部修改；当前编辑内容尚未覆盖它");
-                workspaceFiles.write(entry, bytes);
+                try { workspaceFiles.write(entry, bytes); }
+                catch (IOException error) {
+                    if (handleSaveFailure("保存失败 · " + filename + "\n" + error.getMessage())) return false;
+                    throw error;
+                }
                 loadedHash = hash(bytes);
             }
             if (notify) Toast.makeText(this, "已保存 " + filename, Toast.LENGTH_SHORT).show();
@@ -3094,7 +3178,10 @@ public abstract class WorkbenchActivity extends Activity {
         });
     }
 
-    private void buildCurrent() {
+    private void buildCurrent() { buildCurrent(null); }
+
+    // The continuation belongs only to this invocation, never to the next successful build.
+    protected final void buildCurrent(java.util.function.Consumer<JSONObject> onSuccess) {
         if (editorArea.getVisibility() != View.VISIBLE) {
             showError("请先打开文件再构建"); return;
         }
@@ -3113,6 +3200,7 @@ public abstract class WorkbenchActivity extends Activity {
         String name = filename;
         String source = editor.getText().toString();
         WorkspaceFiles selected = workspaceFiles;
+        java.util.concurrent.Callable<String> project = prepareProjectBuild(name, source, selected, scriptsDir);
         boolean packInput = packWorkspace();
         File root = selected == null ? scriptsDir : new File(new File(getFilesDir(),
                 "workspace-runs"), "build-" + System.currentTimeMillis() + "-" + System.nanoTime());
@@ -3130,11 +3218,13 @@ public abstract class WorkbenchActivity extends Activity {
         activeRun = runner.submit(() -> {
             String message;
             boolean ok = false;
+            JSONObject result = null;
             WorkspaceFiles.Snapshot snapshot = null;
             try {
-                if (selected != null) snapshot = selected.copyToMirror(root, packInput);
+                if (selected != null && project == null) snapshot = selected.copyToMirror(root, packInput);
                 if (cancelled.get()) throw new InterruptedException("构建已取消");
-                JSONObject result = new JSONObject(buildBackend(source, path, root.getAbsolutePath()));
+                result = new JSONObject(project == null
+                        ? buildBackend(source, path, root.getAbsolutePath()) : project.call());
                 ok = result.optBoolean("ok");
                 message = result.optString("stdout") + result.optString("stderr");
                 if (message.isEmpty()) message = result.optString("error", "[无输出]");
@@ -3148,9 +3238,9 @@ public abstract class WorkbenchActivity extends Activity {
                     if (sync.conflicts == 0) WorkspaceFiles.removeMirror(root);
                     else ok = false;
                 }
-            } catch (Throwable problem) { message = "构建失败：" + problem.getMessage(); }
+            } catch (Throwable problem) { ok = false; message = "构建失败：" + problem.getMessage(); }
             finally {
-                if (selected != null && packInput) try { WorkspaceFiles.removeMirror(root); }
+                if (project == null && selected != null && packInput) try { WorkspaceFiles.removeMirror(root); }
                 catch (IOException ignored) { /* Keep the build result visible. */ }
             }
             if (cancelled.get() || Thread.currentThread().isInterrupted()) {
@@ -3158,18 +3248,28 @@ public abstract class WorkbenchActivity extends Activity {
             }
             String report = message;
             boolean success = ok;
+            JSONObject completed = result;
             runOnUiThread(() -> {
                 if (runGeneration != generation) return;
                 buildRecords.remove("构建中 · " + name);
                 buildRecords.add((success ? "成功" : "失败") + " · " + name + "\n" + report);
                 if (!success) lastProblem = report;
+                else if (embeddedWorkspace()) lastProblem = "尚无问题";
                 consoleState.setText(success ? "构建完成" : "构建失败");
                 activeRun = null;
                 activeCancellation = null;
                 activeSync = null;
                 activeBuildName = null;
                 showConsoleTab("构建记录");
-                if (workspaceFiles == selected) refreshFiles();
+                if (workspaceFiles == selected) {
+                    refreshFiles();
+                    if (!success && !cancelled.get() && embeddedWorkspace() && name.equals(filename)
+                            && source.equals(currentSource()) && buildDiagnostic() != null)
+                        jumpToBuildDiagnostic();
+                    if (onSuccess != null && success && !cancelled.get() && name.equals(filename)
+                            && source.equals(currentSource()) && !isFinishing() && !isDestroyed())
+                        onSuccess.accept(completed);
+                }
             });
         });
     }
@@ -3180,6 +3280,7 @@ public abstract class WorkbenchActivity extends Activity {
             return;
         }
         editor.requestFocus();
+        if (cppFilename(filename)&&requestLocalSuggestions())return;
         if (cppFilename(filename))
             completions.show(CppCompletions.suggest(editor.getText().toString(),
                     editor.getSelectionStart(), cppDialect(filename)));
