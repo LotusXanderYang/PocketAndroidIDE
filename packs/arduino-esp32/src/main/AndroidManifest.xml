@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries><package android:name="com.example.pocketandroidide" /></queries>
-    <application android:allowBackup="false" android:label="Arduino ESP32-S3 语言包" android:extractNativeLibs="true">
+    <application android:allowBackup="false" android:label="Arduino ESP32-S3 语言包" android:extractNativeLibs="true"
+        android:icon="@drawable/ic_language_pack" android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false">
         <activity android:name=".ArduinoInfoActivity" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>

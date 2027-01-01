@@ -132,6 +132,129 @@ public final class EmbeddedSmoke extends Instrumentation {
         do{SystemClock.sleep(100);ui(()->running[0]=activity.editorTaskActive());}while(running[0]&&SystemClock.uptimeMillis()<end);
         check(!running[0],"toolbar project build completed");settle();
     }
+    private void recreateEditor()throws Exception{
+        ActivityMonitor observer=addMonitor(IdeActivity.class.getName(),null,false);
+        IdeActivity previous=activity;
+        try{
+            ui(previous::recreate);
+            activity=(IdeActivity)waitForMonitorWithTimeout(observer,10000);
+            check(activity!=null&&activity!=previous,"activity recreated");
+            settle();
+        }finally{removeMonitor(observer);}
+    }
+    private void recoveryLifecycle()throws Exception{
+        File dir=new File(getTargetContext().getFilesDir(),"scripts");
+        File file=File.createTempFile("m24draft", ".cpp",dir);
+        String original="void setup() {}\nvoid loop() {}\n";
+        String edited=original+"// 草稿内容 ".repeat(5200);
+        java.nio.file.Files.write(file.toPath(),original.getBytes(StandardCharsets.UTF_8));
+        java.lang.reflect.Method load=WorkbenchActivity.class.getDeclaredMethod("loadScript",String.class);
+        java.lang.reflect.Method close=WorkbenchActivity.class.getDeclaredMethod("closeFolder");
+        load.setAccessible(true);close.setAccessible(true);
+        try{
+            ui(()->{
+                try{close.invoke(activity);load.invoke(activity,file.getName());}catch(Exception e){throw new AssertionError(e);}
+                EditText input=editor(activity.getWindow().getDecorView());
+                input.setText(edited);input.setSelection(17);
+            });
+            recreateEditor();
+            ui(()->{
+                check(activity.currentFilename().equals(file.getName())&&activity.currentSource().equals(edited),"unsaved text survives actual activity restart");
+                check(editor(activity.getWindow().getDecorView()).getSelectionStart()==17,"caret restored");
+            });
+            check(java.util.Arrays.equals(java.nio.file.Files.readAllBytes(file.toPath()),original.getBytes(StandardCharsets.UTF_8)),"no implicit overwrite");
+            String external=original+"// changed on disk\n";
+            java.nio.file.Files.write(file.toPath(),external.getBytes(StandardCharsets.UTF_8));
+            recreateEditor();
+            java.lang.reflect.Field pending=WorkbenchActivity.class.getDeclaredField("pendingRecoverySource");
+            pending.setAccessible(true);
+            check(edited.equals(pending.get(activity)),"changed file requires explicit recovery");
+            ui(()->check(activity.currentSource().equals(external),"show disk version on conflict"));
+        }finally{
+            if(activity!=null)ui(activity::finish);
+            waitForIdleSync();
+            java.nio.file.Files.deleteIfExists(file.toPath());
+        }
+    }
+    private void editorRecovery()throws Exception{
+        File root=getTargetContext().getNoBackupFilesDir();
+        EditorRecovery recovery=new EditorRecovery();
+        Bundle state=new Bundle();
+        String source="草稿🟢".repeat(180000);
+        try{
+            Bundle clean=new Bundle();
+            clean.putByteArray("loadedHash",java.security.MessageDigest.getInstance("SHA-256").digest(source.getBytes(StandardCharsets.UTF_8)));
+            recovery.save(clean,root,source,false);
+            check(clean.getBoolean("recovery.unchanged")&&!clean.containsKey("source")&&!clean.containsKey("recovery.file"),"unchanged large file needs no extra copy");
+            recovery.save(state,root,source,true);
+            state.putString("output",EditorRecovery.preview(source));
+            java.util.List<String> tabs=new java.util.ArrayList<>();
+            for(int n=0;n<2000;n++)tabs.add("src/"+"x".repeat(60)+n+".cpp");
+            state.putStringArrayList("openTabs",EditorRecovery.tabs(tabs));
+            Parcel parcel=Parcel.obtain();
+            Bundle restored;
+            try{
+                parcel.writeBundle(state);
+                check(parcel.dataSize()<128*1024,"large editor text excluded from saved state IPC");
+                parcel.setDataPosition(0);
+                restored=parcel.readBundle();
+            }finally{parcel.recycle();}
+            check(EditorRecovery.pending(restored)&&source.equals(recovery.read(restored,root)),"large pending draft round trip");
+            check(restored.getString("output").endsWith("草稿🟢"),"latest output survives");
+            check(restored.getStringArrayList("openTabs").contains(tabs.get(1999)),"recent open tabs survive");
+            File stored=new File(new File(root,"editor-recovery"),restored.getString("recovery.file"));
+            java.nio.file.Files.write(stored.toPath(),new byte[]{1});
+            fails(()->recovery.read(restored,root),"damaged draft rejected");
+            Bundle small=new Bundle();
+            recovery.save(small,root,"",false);
+            check("".equals(recovery.read(small,root))&&!stored.exists(),"empty edit retained and old snapshot removed");
+            Bundle legacy=new Bundle();
+            legacy.putString("source","earlier build");
+            check("earlier build".equals(recovery.read(legacy,root)),"can read M23 state");
+        }finally{recovery.discard();}
+    }
+    private void firmwareTransfer()throws Exception{
+        File dir=java.nio.file.Files.createTempDirectory(getTargetContext().getCacheDir().toPath(),"ipc-test-").toFile();
+        try{
+            for(int length:new int[]{0,512,EmbeddedContract.FIRMWARE_BYTES+1}){
+                try(FirmwarePipe pipe=new FirmwarePipe(dir);
+                    ParcelFileDescriptor source=pipe.start(new byte[]{12})){
+                    check(source.getStatSize()==1,"readable draft descriptor");
+                    try(OutputStream out=new ParcelFileDescriptor.AutoCloseOutputStream(pipe.writer())){
+                        out.write(new byte[length]);
+                    }
+                    try{
+                        pipe.await(System.nanoTime()+TimeUnit.SECONDS.toNanos(5),()->false);
+                        throw new AssertionError("invalid firmware length accepted");
+                    }catch(IOException failure){
+                        check(failure.getMessage().contains(length>EmbeddedContract.FIRMWARE_BYTES?"FIRMWARE_LIMIT":"FIRMWARE_SIZE_MISMATCH"),"length diagnostic");
+                    }
+                }
+            }
+            try(FirmwarePipe pipe=new FirmwarePipe(dir);
+                    ParcelFileDescriptor source=pipe.start(new byte[]{1});
+                    ParcelFileDescriptor heldWriter=pipe.writer().dup()){
+                SystemClock.sleep(100);
+                fails(()->pipe.await(System.nanoTime(),()->false),"stalled firmware timeout");
+                pipe.close();
+                long end=SystemClock.uptimeMillis()+1500;
+                while(SystemClock.uptimeMillis()<end && readerRunning())SystemClock.sleep(20);
+                check(!readerRunning(),"cancelled reader exits even if the remote writer stays open");
+            }
+            check(dir.list().length==0,"no leaked source files");
+        }finally{java.nio.file.Files.delete(dir.toPath());}
+    }
+    private boolean readerRunning(){
+        for(Thread t:Thread.getAllStackTraces().keySet())
+            if(t.isAlive()&&t.getName().equals("arduino-firmware-reader"))return true;
+        return false;
+    }
+    private Callable<String> draftBuild(File file,String source){
+        AtomicReference<Callable<String>> work=new AtomicReference<>();
+        ui(()->work.set(activity.prepareProjectBuild(file.getName(),source,null,file.getParentFile())));
+        check(work.get()!=null,"single C++ draft bypasses directory mirror");
+        return work.get();
+    }
     private void coldBinding(PackRegistry.Descriptor target,String source)throws Exception{
         class ColdContext extends ContextWrapper {
             int calls, releases, warmups;
@@ -268,7 +391,7 @@ public final class EmbeddedSmoke extends Instrumentation {
         AtomicReference<Boolean> confirmed=new AtomicReference<>();
         AtomicReference<Boolean> appOnly=new AtomicReference<>();
         java.util.function.BiConsumer<Boolean,Boolean> submit=(monitor,update)->{confirmed.set(monitor);appOnly.set(update);};
-        String details="USB fixture · SHA-256 "+"a".repeat(64);
+        String details="USB fixture · SHA-256 "+new String(new char[64]).replace('\0','a');
         ui(()->{
             AlertDialog prompt=panel.flashPrompt(details,4194304,327680,true,submit);
             prompt.show();
@@ -498,7 +621,7 @@ public final class EmbeddedSmoke extends Instrumentation {
         Button send=(Button)progressField("sendButton");
         AtomicReference<?> outgoing=(AtomicReference<?>)progressField("outgoing");
         java.lang.reflect.Method enter=EmbeddedPanel.class.getDeclaredMethod("enter",String.class);
-        java.lang.reflect.Method ready=EmbeddedPanel.class.getDeclaredMethod("monitorReady");
+        java.lang.reflect.Method ready=EmbeddedPanel.class.getDeclaredMethod("monitorReady",int.class);
         java.lang.reflect.Method detach=EmbeddedPanel.class.getDeclaredMethod("monitorDisconnected");
         java.lang.reflect.Method watch=EmbeddedPanel.class.getDeclaredMethod("checkMonitor");
         java.lang.reflect.Method returned=EmbeddedPanel.class.getDeclaredMethod("showResetNotice");
@@ -516,7 +639,8 @@ public final class EmbeddedSmoke extends Instrumentation {
                     flow.begin(UsbFlow.Action.MONITOR,board,0);
                     check(flow.poll(java.util.Collections.singletonList(board),1,true)==UsbFlow.Action.MONITOR,"manual authorization opens once");
                     check((boolean)enter.invoke(panel,"串口")&&!send.isEnabled(),"sender waits for actual open");
-                    path.set(panel,board.path);ready.invoke(panel);
+                    path.set(panel,board.path);ready.invoke(panel,115200);
+                    check(find("监视中 · 115200")!=null,"bottom status shows the active monitor speed");
                     check(send.isEnabled()&&outgoing.get()==null,"manual start has no stale packet");
                     send.performClick();
                     check(outgoing.get()!=null,"outgoing packet queued");
@@ -524,6 +648,7 @@ public final class EmbeddedSmoke extends Instrumentation {
                     else if(i==2)panel.stop();
                     else detach.invoke(panel);
                     finish.invoke(panel,"串口",false,null);
+                    check(find("监视中 · 115200")==null,"stop clears active USB state");
                     check(!panel.active()&&!flow.waiting()&&!send.isEnabled()&&send.isShown(),"no USB wait after disconnect");
                     check(outgoing.get()==null&&draft.getText().toString().equals("00 FF"),"drop unsent packet, retain draft");
                     check(notice.pending()==(i!=2),"only disconnect arms reminder");
@@ -927,8 +1052,8 @@ public final class EmbeddedSmoke extends Instrumentation {
         filter.addCategory(Intent.CATEGORY_OPENABLE);filter.addDataType("*/*");
         ActivityMonitor monitor=addMonitor(filter,new ActivityResult(Activity.RESULT_OK,new Intent().setData(uri)),true);
         try{
-            ui(()->find("文件 ▾").performClick());settle();
-            clickPopup("编译与固件");clickPopup("导入固件 BIN");
+            ui(()->find("固件").performClick());settle();
+            clickPopup("导入固件 BIN");
             long deadline=SystemClock.uptimeMillis()+10000;
             boolean found=false;
             do{
@@ -950,6 +1075,12 @@ public final class EmbeddedSmoke extends Instrumentation {
         MergedFirmware imported=(MergedFirmware)progressField("selected");
         check(imported!=null&&imported.sha256.equals(image.sha256)&&panel.imported(),"export and reimport exact firmware");
         check(panel.firmwareOrigin().contains("fixture-")&&progressField("projectReader")==null,"import has independent origin");
+        ui(()->find("固件").performClick());settle();
+        android.view.accessibility.AccessibilityNodeInfo preview=getUiAutomation().getRootInActiveWindow();
+        check(preview!=null&&!preview.findAccessibilityNodeInfosByText(image.sha256.substring(0,12)).isEmpty(),
+                "firmware shortcut displays selected digest");
+        check(!preview.findAccessibilityNodeInfosByText("核对设备并烧录").isEmpty(),"firmware still requires a separate upload action");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);settle();
         check(!panel.active()&&source.equals(activity.currentSource())&&path.equals(activity.currentFilename()),"no USB or editor change on import");
         ui(()->find("文件 ▾").performClick());settle();
         clickPopup("编译与固件");clickPopup("取消选择导入固件");
@@ -1523,12 +1654,251 @@ public final class EmbeddedSmoke extends Instrumentation {
         WorkspaceFiles.removeMirror(new File(other.treeUri().getPath()));
         java.nio.file.Files.delete(file.toPath());
     }
+    private void capture(String name)throws Exception{
+        android.graphics.Bitmap bitmap=getUiAutomation().takeScreenshot();
+        try(OutputStream out=new FileOutputStream(new File(getTargetContext().getFilesDir(),name))){
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+        }finally{bitmap.recycle();}
+    }
+    private void workspaceLayout()throws Exception{
+        WorkspaceFiles copy=ArduinoProjects.create(getTargetContext(),"RgbDemo_"+Long.toString(System.nanoTime(),36),ArduinoProjects.Template.RGB);
+        ui(()->{
+            if(find("关闭")!=null)find("关闭").performClick();
+            activity.openCopy(copy,"main.cpp");
+        });settle();
+        ui(()->{
+            TextView path=(TextView)tagged("workbench.path");
+            check(path.isShown()&&path.getText().toString().contains("IDE 副本")&&path.getText().toString().contains(copy.name()),"local project identity");
+            check(tagged("workbench.usb").isShown()&&tagged("workbench.usb").isClickable(),"USB status and device shortcut");
+            check((find("工程")!=null)==!activity.compactLayout(),"tablet project action");
+            EditText field=editor(activity.getWindow().getDecorView());
+            int end=field.length();
+            field.append("// M25\n");
+            check(find("●  main.cpp")!=null,"edited tab marked");
+            field.getText().delete(end,field.length());
+            check(find("●  main.cpp")==null,"undo to disk clears mark");
+            field.append("// M25\n");
+            field.setSelection(0);
+        });settle();
+        // Keep Android's transient workspace toast out of layout evidence.
+        SystemClock.sleep(2200);
+        capture("m25-workspace.png");
+        ui(()->{
+            if(find("工程")!=null)find("工程").performClick();
+            else tagged("workbench.path").performClick();
+        });settle();
+        clickPopup("保存文件");settle();
+        check(new String(copy.read(copy.find("main.cpp"),65536),java.nio.charset.StandardCharsets.UTF_8).endsWith("// M25\n"),"project sheet saves to copy");
+        ui(()->{
+            check(find("●  main.cpp")==null,"saved tab mark cleared");
+            find("设置").performClick();
+        });settle();
+        check(!getUiAutomation().getRootInActiveWindow().findAccessibilityNodeInfosByText("串口设置").isEmpty(),"device settings group");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);settle();
+        ui(()->tagged("workbench.usb").performClick());settle();
+        check(!getUiAutomation().getRootInActiveWindow().findAccessibilityNodeInfosByText("串口监视").isEmpty(),"USB status opens the device actions");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);settle();
+        ui(()->find("关闭").performClick());settle();
+        ui(()->find("烧录").performClick());settle();
+        check(!getUiAutomation().getRootInActiveWindow().findAccessibilityNodeInfosByText("ESP32-S3 固件").isEmpty(),"no image prompts for firmware");
+        SystemClock.sleep(2100);
+        capture("m25-firmware.png");
+        sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);settle();
+        EmbeddedPanel board=panel();
+        ui(()->{
+            check(!board.active(),"opening firmware chooser never flashes");
+            activity.showDevicePanel();
+        });settle();
+        ui(()->{
+            boolean shortWindow=activity.getResources().getConfiguration().screenHeightDp<460;
+            check(tagged("workbench.path").isShown()!=shortWindow,"device uses short display");
+            TextView selected=(TextView)tagged("workbench.device.tab");
+            android.graphics.Rect rect=new android.graphics.Rect();
+            check(selected.getGlobalVisibleRect(rect)&&rect.width()==selected.getWidth(),"device tab always visible");
+            for(String title:new String[]{"清空","关闭"}){
+                View button=find(title);
+                android.graphics.Rect visible=new android.graphics.Rect();
+                check(button.getGlobalVisibleRect(visible)&&visible.width()==button.getWidth(),"pinned "+title);
+            }
+            find("关闭").performClick();
+        });settle();
+        ui(()->check(tagged("workbench.path").isShown()&&activity.currentSource().endsWith("// M25\n"),"closing device restores editor"));
+    }
     private void settle(){
         CountDownLatch done=new CountDownLatch(1);ui(()->activity.getWindow().getDecorView().postOnAnimation(()->activity.getWindow().getDecorView().postOnAnimation(done::countDown)));
         try{check(done.await(3,TimeUnit.SECONDS),"UI frames complete");}catch(InterruptedException e){throw new AssertionError(e);}waitForIdleSync();
     }
+    private boolean recoveryTest,compatTest,reinstallTest;
+
+    private void serviceLoss(PackRegistry.Descriptor target,String source)throws Exception{
+        check("org.pocketide.embeddedfixture".equals(target.packId()),"fixture only");
+        CountDownLatch started=new CountDownLatch(1);
+        AtomicReference<Exception> failure=new AtomicReference<>();
+        Thread worker=new Thread(()->{
+            try{
+                EmbeddedPackClient.build(getTargetContext(),target,source+"// LOOP_FOREVER\n",()->false,
+                        s->{if(s.contains("WAITING FOR CANCEL"))started.countDown();});
+            }catch(Exception e){failure.set(e);}
+        });
+        worker.start();
+        try{
+            check(started.await(15,TimeUnit.SECONDS),"test service is compiling");
+            try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(
+                    getUiAutomation().executeShellCommand("am force-stop org.pocketide.embeddedfixture"))){
+                while(in.read()!=-1){ /* wait for the test package to stop */ }
+            }
+            worker.join(8000);
+            check(!worker.isAlive()&&failure.get()!=null&&failure.get().toString().contains("PACK_CRASH"),
+                    "lost service fails promptly: "+failure.get());
+        }finally{worker.interrupt();worker.join(3000);}
+        check(EmbeddedPackClient.build(getTargetContext(),target,source,()->false,m->{}).length()
+                ==EmbeddedContract.FIRMWARE_BYTES,"valid firmware after service restart");
+        firmwareTransfer();
+    }
+
+    private void workspaceZip(Context context)throws Exception{
+        File dir=java.nio.file.Files.createTempDirectory(context.getCacheDir().toPath(),"m26-zip-").toFile();
+        File zip=File.createTempFile("m26-", ".zip",context.getCacheDir());
+        File file=new File(dir,"main.cpp");
+        try{
+            for(File empty:new File[]{null,dir}){
+                PackClient.zipWorkspace(zip,empty);
+                try(java.util.zip.ZipInputStream in=new java.util.zip.ZipInputStream(new FileInputStream(zip))){
+                    check(zip.length()==22&&in.getNextEntry()==null,"empty workspace has no phantom file");
+                }
+            }
+            java.nio.file.Files.write(file.toPath(),new byte[]{65});
+            PackClient.zipWorkspace(zip,dir);
+            try(java.util.zip.ZipInputStream in=new java.util.zip.ZipInputStream(new FileInputStream(zip))){
+                check("main.cpp".equals(in.getNextEntry().getName())&&in.read()==65&&in.getNextEntry()==null,"nonempty workspace ZIP");
+            }
+        }finally{file.delete();dir.delete();zip.delete();}
+    }
+    private String compatibility(PackRegistry registry)throws Exception{
+        Context context=getTargetContext();
+        workspaceZip(context);
+        PackRegistry.Descriptor fixture=null,echo=null;
+        for(PackRegistry.Descriptor item:registry.discover()){
+            if(item.packId().equals("org.pocketide.embeddedfixture"))fixture=item;
+            if(item.packId().equals("org.pocketide.sample.echo"))echo=item;
+        }
+        check(fixture!=null&&echo!=null,"both packs visible");
+        final PackRegistry.Descriptor target=fixture;
+        PackValidator.Report report=PackValidator.validate(context,target);
+        check(report.initialized&&report.capabilities.contains("|embeddedBuild|"),"pack self-test: "+report.text);
+        check(registry.enable(target,report.capabilities),"verified fixture enabled");
+        PackRegistry.Descriptor stale=new PackRegistry.Descriptor(target.component,target.manifest,target.certificate,
+                target.apkSha256,target.permissions,target.firstInstallTime,target.lastUpdateTime-1);
+        check(!registry.enable(stale,report.capabilities),"old approval rejected after update");
+        PackRegistry.Descriptor wrongCert=new PackRegistry.Descriptor(target.component,target.manifest,"different",
+                target.apkSha256,target.permissions,target.firstInstallTime,target.lastUpdateTime);
+        check(!registry.enable(wrongCert,report.capabilities),"mismatched signer rejected");
+        ui(this::refresh);settle();
+        String source="void setup(){}\nvoid loop(){}\n";
+        serviceLoss(target,source);
+        usbConfirmation();
+        if(Build.VERSION.SDK_INT>=29){
+            ReadOnlyProject provider=new ReadOnlyProject(context.getCacheDir());
+            WorkspaceFiles folder=provider.folder(context);
+            WorkspaceFiles.Entry header=folder.find("include/lights.h");
+            byte[] prior=folder.read(header,65536);
+            fails(()->folder.write(header,new byte[]{0}),"read-only provider rejects write");
+            check(java.util.Arrays.equals(prior,folder.read(header,65536)),"read-only document unchanged");
+        }
+        String id=Long.toString(System.nanoTime(),36);
+        WorkspaceFiles first=ArduinoProjects.create(context,"M26A"+id,ArduinoProjects.Template.RGB);
+        WorkspaceFiles second=ArduinoProjects.create(context,"M26B"+id,ArduinoProjects.Template.SERIAL);
+        String[] contents={new String(first.read(first.find("main.cpp"),65536),StandardCharsets.UTF_8),
+                new String(second.read(second.find("main.cpp"),65536),StandardCharsets.UTF_8)};
+        check(!contents[0].equals(contents[1]),"distinct projects");
+        ui(()->activity.openCopy(first,"main.cpp"));settle();
+        toolbarBuild();
+        check(panel().hasFirmware(),"fixture project builds");
+        check(java.nio.file.Files.isDirectory(WorkspaceFiles.copies(context).toPath()),"local project storage");
+        int threadsBefore=Thread.getAllStackTraces().size();
+        long before=Debug.getNativeHeapAllocatedSize();
+        for(int n=1;n<=50;n++){
+            int index=n%2;
+            WorkspaceFiles next=index==0?first:second;
+            ui(()->{
+                check(activity.saveBeforeSwitch(),"save before switch");
+                activity.openCopy(next,"main.cpp");
+                check(activity.currentFolderTree()==next&&activity.currentSource().equals(contents[index]),"project isolation");
+            });
+            check(!panel().hasFirmware(),"switch revokes old firmware");
+            if(n%10==0){
+                settle();
+                ui(()->activity.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL));
+                recreateEditor();
+                ui(()->check(activity.currentSource().equals(contents[index])&&activity.embeddedWorkspace(),"recreated project"));
+            }
+        }
+        ui(()->{
+            String info=activity.environmentSummary();
+            check(info.contains("内存页")&&info.contains("API "+Build.VERSION.SDK_INT)&&!info.contains(id),"environment summary omits project");
+            check(find("固件")!=null&&find("编译")!=null,"embedded actions restored");
+            activity.showDevicePanel();
+        });settle();
+        PendingIntent callback=panel().permissionCallback("m26-permission");
+        check(callback.getCreatorPackage().equals(context.getPackageName()),"permission callback belongs to host");
+        callback.cancel();
+        check(PackClient.invoke(context,echo,"initialize",null,null,10).optBoolean("ok"),"software pack handshake");
+        check(registry.enable(echo,"|initialize||run||cancel|"),"switch to software mode");
+        ui(this::refresh);settle();
+        ui(()->check(find("运行")!=null&&find("烧录")==null,"software mode"));
+        check(registry.enable(target,report.capabilities),"restore board pack");
+        ui(this::refresh);settle();
+        ui(()->check(find("烧录")!=null&&find("运行")==null,"embedded mode"));
+        toolbarBuild();
+        check(panel().hasFirmware(),"rebuild after switches");
+        check(!readerRunning(),"no firmware reader left running");
+        File[] files=context.getCacheDir().listFiles((d,name)->name.startsWith("embedded-source-"));
+        check(files!=null&&files.length==0,"all source scratch files removed");
+        return "API="+Build.VERSION.SDK_INT+" page="+android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
+                +" switches=50 recreations=5 nativeHeapBytes="+before+"->"+Debug.getNativeHeapAllocatedSize()
+                +" javaThreads="+threadsBefore+"->"+Thread.getAllStackTraces().size();
+    }
+    private String migration,rc1Test;
+    private void rc1(String mode)throws Exception{
+        Context host=getTargetContext();
+        PackRegistry registry=new PackRegistry(host);
+        java.util.Map<String,PackRegistry.Descriptor> found=new java.util.HashMap<>();
+        for(PackRegistry.Descriptor p:registry.discover())found.put(p.packId(),p);
+        PackRegistry.Descriptor python=found.get("com.example.pocketpythonstd");
+        check(python!=null,"Python not discovered: "+found.keySet());
+        if("foreign".equals(mode)){
+            check(!PackRegistry.sameSigner(host,python),"foreign certificate required");
+            check(PackRegistry.signatureBlock(host,python)!=null,"explain signature mismatch");
+            PackValidator.Report result=PackValidator.validate(host,python);
+            check(!result.initialized&&result.text.contains("签名"),"foreign pack rejected before validation");
+            check(!registry.enable(python,"|initialize||run|"),"cannot save incompatible approval");
+            try{PackValidator.testWriteback(host,python);throw new AssertionError("foreign writeback");}
+            catch(IOException e){check(e.getMessage().contains("PACK_OUTPUT_UNTRUSTED"),"rejected before bind: "+e);}
+            return;
+        }
+        for(String id:new String[]{"com.example.pocketpythonstd","org.idecpp","org.pocketide.arduinoesp32"}){
+            PackRegistry.Descriptor p=found.get(id);
+            check(p!=null,"missing pack "+id);
+            check(PackRegistry.sameSigner(host,p)&&PackRegistry.signatureBlock(host,p)==null,"signer "+id);
+            check(p.version().equals(host.getPackageManager().getPackageInfo(id,0).versionName),"metadata "+id);
+            check(registry.stillInstalled(p),"identity "+id);
+        }
+        if("python".equals(mode)){
+            PackValidator.testWriteback(host,python);
+            check(true,"create and modify through Binder");
+        }else if("validate".equals(mode)){
+            PackValidator.Report result=PackValidator.validate(host,python);
+            check(result.initialized&&result.capabilities.contains("|run|")&&result.text.contains("文件写回: 通过"),result.text);
+            check(result.capabilities.contains("|debug|"),result.text);
+        }else check("catalog".equals(mode),"invalid test");
+    }
     @Override public void onCreate(Bundle args){
         super.onCreate(args);
+        migration=args==null?null:args.getString("migration");
+        rc1Test=args==null?null:args.getString("rc1Test");
+        recoveryTest=args!=null&&Boolean.parseBoolean(args.getString("recoveryTest","false"));
+        compatTest=args!=null&&Boolean.parseBoolean(args.getString("compatTest","false"));
+        reinstallTest=args!=null&&Boolean.parseBoolean(args.getString("reinstallTest","false"));
         plotTest=args!=null&&Boolean.parseBoolean(args.getString("plotTest","false"));
         libraryTest=args!=null&&Boolean.parseBoolean(args.getString("libraryTest","false"));
         catalogTest=args!=null&&Boolean.parseBoolean(args.getString("catalogTest","false"));
@@ -1537,22 +1907,50 @@ public final class EmbeddedSmoke extends Instrumentation {
         indexUnit=args!=null&&Boolean.parseBoolean(args.getString("indexUnit","false"));
         serialTest=args!=null&&Boolean.parseBoolean(args.getString("serialTest","false"));
         boardTest=args!=null&&Boolean.parseBoolean(args.getString("boardTest","false"));
-        layoutOnly=boardTest||serialTest||copyTest||symbolTest||catalogTest||libraryTest||plotTest||args!=null&&Boolean.parseBoolean(args.getString("layoutOnly","false"));
+        layoutOnly=recoveryTest||boardTest||serialTest||copyTest||symbolTest||catalogTest||libraryTest||plotTest||args!=null&&Boolean.parseBoolean(args.getString("layoutOnly","false"));
         theme=args==null?"dark":args.getString("theme","dark");start();
     }
     @Override public void onStart(){Bundle result=new Bundle();
         try{
+            if(rc1Test!=null){
+                rc1(rc1Test);
+                result.putString("stream","RC1 "+rc1Test+": "+checks+" checks passed\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
+            if(migration!=null){
+                int count=new MigrationSmoke(this).run(migration);
+                result.putString("stream","M27 "+migration+": "+count+" checks passed\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             if(indexUnit){
                 tinyIndex();
                 result.putString("stream","M9 mini index: "+checks+" checks passed\n");finish(Activity.RESULT_OK,result);return;
             }
-            PackRegistry registry=new PackRegistry(getTargetContext());registry.disable();
+            PackRegistry registry=new PackRegistry(getTargetContext());
+            if(reinstallTest){
+                check("org.pocketide.embeddedfixture".equals(getTargetContext().getSharedPreferences("language_packs",0)
+                        .getString("packId","")),"prior approval present before recheck");
+                check(registry.enabled()==null&&!registry.verified("embeddedBuild"),"reinstall invalidates approval");
+                result.putString("stream","M26 reinstall: "+checks+" checks passed\n");finish(Activity.RESULT_OK,result);return;
+            }
+            registry.disable();
             activity=(IdeActivity)startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(getTargetContext(),"com.example.pocketpythonide.IdeActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));settle();
+            if(compatTest){
+                String details=compatibility(registry);
+                result.putString("stream","M26 compatibility: "+checks+" checks passed "+details+"\n");
+                finish(Activity.RESULT_OK,result);return;
+            }
             if(layoutOnly){
                 ui(()->{activity.getPreferences(0).edit().putString("ide_theme",theme).commit();activity.finish();});waitForIdleSync();
                 activity=(IdeActivity)startActivitySync(new Intent(Intent.ACTION_MAIN).setClassName(getTargetContext(),"com.example.pocketpythonide.IdeActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));settle();
                 PackRegistry.Descriptor target=null;for(PackRegistry.Descriptor item:registry.discover())if(item.packId().equals("org.pocketide.embeddedfixture"))target=item;
                 check(target!=null,"layout fixture installed");registry.enable(target,"|initialize||cancel||embeddedBuild|");ui(this::refresh);settle();
+                if(recoveryTest){
+                    editorRecovery();
+                    firmwareTransfer();
+                    recoveryLifecycle();
+                    result.putString("stream","M24 recovery: "+checks+" checks passed\n");finish(Activity.RESULT_OK,result);return;
+                }
                 if(boardTest){
                     boardLibraries(target);
                     result.putString("stream","M18 board libraries: "+checks+" checks passed\n");finish(Activity.RESULT_OK,result);return;
@@ -1577,10 +1975,14 @@ public final class EmbeddedSmoke extends Instrumentation {
                     libraryVersions();
                     result.putString("stream","M9 libraries: "+checks+" checks passed\n");finish(Activity.RESULT_OK,result);return;
                 }
+                workspaceLayout();
                 ui(()->{
-                    for(String label:new String[]{"编译","烧录","设备"}){
+                    for(String label:new String[]{"文件 ▾","编译","固件","烧录","设备","设置"}){
                         View item=find(label);check(item!=null,"embedded action exists: "+label);android.graphics.Rect visible=new android.graphics.Rect();
                         check(item.getGlobalVisibleRect(visible)&&visible.width()>=item.getWidth(),"action fully visible: "+label);
+                        TextView action=(TextView)item;
+                        check(action.getLayout()!=null&&action.getLayout().getLineEnd(0)==label.length()
+                                &&action.getLayout().getLineWidth(0)<=action.getWidth()+1,"action fits: "+label);
                     }
                     activity.showDevicePanel();
                 });settle();
@@ -1628,13 +2030,19 @@ public final class EmbeddedSmoke extends Instrumentation {
                 activity.getPreferences(0).edit().remove("arduino_project:"+activity.currentWorkspaceKey()).apply();
                 load.invoke(activity,"m2-fixture.cpp");
             }catch(Exception e){throw new AssertionError(e);}});settle();
-            JSONObject compiled=new JSONObject(activity.buildBackend(source,file.getAbsolutePath(),file.getParent()));
+            Callable<String> stale=draftBuild(file,source);
+            EmbeddedPanel activePanel=panel();
+            ui(()->activePanel.document(activity.currentWorkspaceKey()+"/other.cpp",source));
+            fails(()->stale.call(),"same contents in a different document cannot select firmware");
+            check(progressField("selected")==null&&!activePanel.active(),"rejected build releases task and selects nothing");
+            ui(()->activePanel.document(activity.currentWorkspaceKey()+"/"+file.getName(),source));
+            JSONObject compiled=new JSONObject(draftBuild(file,source).call());
             check(compiled.optBoolean("ok")&&compiled.optString("stdout").contains("新固件已选中"),"host selects current source firmware");settle();
             combinedBuild(source,source+"definitely_not_defined();\n");
             ui(()->{EditText input=editor(activity.getWindow().getDecorView());check(input!=null,"existing IDE editor reused");input.append("// edited\n");activity.showDevicePanel();});settle();
             ui(()->check(find("未选择固件，请编译或导入 BIN")!=null,"editing invalidates firmware in host UI"));
             String faulty=source+"definitely_not_defined();\n";ui(()->editor(activity.getWindow().getDecorView()).setText(faulty));
-            JSONObject failed=new JSONObject(activity.buildBackend(faulty,file.getAbsolutePath(),file.getParent()));
+            JSONObject failed=new JSONObject(draftBuild(file,faulty).call());
             check(!failed.optBoolean("ok")&&failed.optInt("line")==6,"host build returns source diagnostic");settle();
             ui(()->{
                 activity.showDevicePanel();View action=find("跳到编译错误");check(action!=null,"error navigation available");action.performClick();

@@ -1,0 +1,22 @@
+[
+  {
+    "url": "https://github.com/espressif/arduino-esp32/releases/download/3.0.7/esp32-3.0.7.zip",
+    "archiveFileName": "esp32-3.0.7.zip",
+    "checksum": "SHA-256:6b48f5bd889e55d7b93b95849dff77c6a5e4b9ee58c7298d7872d558a4d04931",
+    "size": "24546342"
+  },
+  {
+    "host": "i686-mingw32",
+    "url": "https://github.com/espressif/esp32-arduino-lib-builder/releases/download/idf-release_v5.1/esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+    "archiveFileName": "esp32-arduino-libs-idf-release_v5.1-632e0c2a.zip",
+    "checksum": "SHA-256:41f67e1c11f68b57d651955c93b63d6a8d35808ce6aff6ba3d1e1476178758f2",
+    "size": "309895581"
+  },
+  {
+    "host": "i686-mingw32",
+    "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-12.2.0_20230208/xtensa-esp32s3-elf-12.2.0_20230208-i686-w64-mingw32.zip",
+    "archiveFileName": "xtensa-esp32s3-elf-12.2.0_20230208-i686-w64-mingw32.zip",
+    "checksum": "SHA-256:3ddf51774817e815e5d41c312a90c1159226978fb45fd0d4f7085c567f8b73ab",
+    "size": "131134034"
+  }
+]

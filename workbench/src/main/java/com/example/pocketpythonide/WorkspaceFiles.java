@@ -277,12 +277,7 @@ final class WorkspaceFiles {
         if (entry.directory) throw new IOException("不能写入文件夹");
         if (local != null) {
             File file = safeChild(local, entry.path);
-            File temp = File.createTempFile(".save-", ".tmp", file.getParentFile());
-            try {
-                Files.write(temp.toPath(), bytes);
-                Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } finally { Files.deleteIfExists(temp.toPath()); }
+            PrivateFile.replace(file.toPath(), bytes);
             return;
         }
         try (OutputStream out = resolver.openOutputStream(entry.uri, "wt")) {

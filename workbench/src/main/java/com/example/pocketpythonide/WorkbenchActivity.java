@@ -45,8 +45,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.FileOutputStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -80,7 +78,7 @@ public abstract class WorkbenchActivity extends Activity {
     private static final String WORKSPACE_PREF = "workspace_tree_uri";
     private static final String FONT_SIZE_PREF = "editor_font_size_sp";
     private static final String FONT_PRESET_PREF = "editor_font_preset";
-    private static final String CRASH_REPORT = "last-java-crash.txt";
+    private static final String CRASH_REPORT = "last-java-summary.txt";
     private static boolean crashHandlerInstalled;
     protected abstract boolean hasRuntime();
     protected abstract String starterScript();
@@ -123,6 +121,18 @@ public abstract class WorkbenchActivity extends Activity {
     protected void jumpToBuildDiagnostic() { }
     protected View createDevicePanel() { return null; }
     protected void openDeviceTools(View anchor) { showDevicePanel(); }
+    protected void openFirmwareTools() { }
+    protected void addProjectActions(WorkbenchSheet sheet) { }
+    protected final void updateDeviceStatus(String status) {
+        usbStatus = status;
+        if (usbView != null) usbView.setText(status);
+    }
+    protected void addDeviceSettings(WorkbenchSheet sheet) { }
+    protected void addBackupSettings(WorkbenchSheet sheet) { }
+    protected final WorkbenchSheet sheet(String title) {
+        boolean light = "light".equals(getPreferences(MODE_PRIVATE).getString("ide_theme", "dark"));
+        return new WorkbenchSheet(this, title, light, TEXT, MUTED, ACCENT, BORDER);
+    }
     protected void clearDeviceOutput() { }
     protected void uploadFirmware() { }
     protected void buildAndUpload() { }
@@ -267,7 +277,11 @@ public abstract class WorkbenchActivity extends Activity {
     private int fileRefreshGeneration;
     private int completionGeneration;
     private String filename = "main.py";
-    private View sidebar, workspace, consolePane, fileDivider, consoleDivider;
+    private View sidebar, workspace, editorPane, consolePane, fileDivider, consoleDivider;
+    private TextView projectButton, usbView, activeTabTitle;
+    private String usbStatus = "USB";
+    private boolean modified;
+    private String savedText = "";
     private View fileSidebar, debugSidebar, debugControls;
     private boolean debugLayoutActive, sidebarVisibleBeforeDebug, navigatingDebugSource;
     private FrameLayout editorBackdrop;
@@ -278,7 +292,7 @@ public abstract class WorkbenchActivity extends Activity {
     private int sidebarWidthDp = 242, consoleHeightDp = 230;
     private String consoleTab = "输出";
     private final TextView[] consoleTabViews = new TextView[4];
-    private final ArrayList<String> buildRecords = new ArrayList<>();
+    private final BuildHistory buildRecords = new BuildHistory();
     private String lastOutput = "", lastProblem = "尚无问题";
     private String activeBuildName;
     private int wallpaperGeneration;
@@ -311,7 +325,8 @@ public abstract class WorkbenchActivity extends Activity {
         diagnosticButton.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show) diagnosticButton.setText(location);
     }
-    private TextView folderLabel, commandCenter;
+    private TextView folderLabel, commandCenter, firmwareShortcut, filesButton, settingsButton;
+    private ImageView toolbarBrand;
     private LinearLayout fileList;
     private CodeMinimapView minimap;
     private View fileRailIcon, terminalRailIcon;
@@ -321,6 +336,7 @@ public abstract class WorkbenchActivity extends Activity {
     private boolean compact;
     private File scriptsDir;
     private byte[] loadedHash;
+    private final EditorRecovery recovery = new EditorRecovery();
     private String pendingRecoverySource;
     private String pendingRecoveryFilename;
     private String currentFolder = "";
@@ -352,6 +368,10 @@ public abstract class WorkbenchActivity extends Activity {
             }
         }
         buildUi();
+        if (state != null && !workspaceKey().equals(state.getString("editor.workspace", workspaceKey()))) {
+            Toast.makeText(this, "工作区已变化，未将旧草稿应用到其他文件夹", Toast.LENGTH_LONG).show();
+            state = null;
+        }
         if (modernUi() && state != null) {
             ArrayList<String> restored = state.getStringArrayList("openTabs");
             if (restored != null) openTabs.addAll(restored);
@@ -389,24 +409,28 @@ public abstract class WorkbenchActivity extends Activity {
             pendingCreateName = state.getString("pendingCreateName");
             String pendingTree = state.getString("pendingCreateTree");
             pendingCreateTree = pendingTree == null ? null : Uri.parse(pendingTree);
-            String pendingDraft = state.getString("pendingRecoverySource");
-            String savedSource = pendingDraft == null ? state.getString("source") : pendingDraft;
-            String savedName = pendingDraft == null ? state.getString("filename", "")
+            boolean pendingDraft = EditorRecovery.pending(state);
+            String savedSource = null;
+            try { savedSource = recovery.read(state, getNoBackupFilesDir()); }
+            catch (IOException failure) { showError("无法恢复未保存的草稿，请检查当前文件。\n" + failure.getMessage()); }
+            String savedName = !pendingDraft ? state.getString("filename", "")
                     : state.getString("pendingRecoveryFilename", "");
-            if (savedSource != null && savedName.equals(filename)
-                    && editorArea.getVisibility() == View.VISIBLE) {
+            if (savedName.equals(filename) && editorArea.getVisibility() == View.VISIBLE) {
                 boolean sameFile = Arrays.equals(state.getByteArray("loadedHash"), loadedHash);
                 boolean sameInstallation = state.getLong("packageUpdateTime", -1)
                         == packageUpdateTime();
-                if (savedSource.equals(editor.getText().toString())) {
-                    editor.setSelection(Math.min(state.getInt("selection", 0), editor.length()));
+                int selection = Math.max(0, state.getInt("selection", 0));
+                if (savedSource == null) {
+                    if (sameFile && state.getBoolean("recovery.unchanged"))
+                        editor.setSelection(Math.min(selection, editor.length()));
+                } else if (savedSource.equals(editor.getText().toString())) {
+                    editor.setSelection(Math.min(selection, editor.length()));
                 } else if (sameFile && sameInstallation
-                        && pendingDraft == null) {
+                        && !pendingDraft) {
                     editor.setText(savedSource);
-                    editor.setSelection(Math.min(state.getInt("selection", 0), editor.length()));
+                    editor.setSelection(Math.min(selection, editor.length()));
                 } else {
-                    promptRestoreDraft(savedName, savedSource,
-                            state.getInt("selection", 0));
+                    promptRestoreDraft(savedName, savedSource, selection);
                 }
             }
             outputView.setText(state.getString("output", outputView.getText().toString()));
@@ -441,9 +465,7 @@ public abstract class WorkbenchActivity extends Activity {
         File report = new File(context.getFilesDir(), CRASH_REPORT);
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             try {
-                StringWriter stack = new StringWriter();
-                error.printStackTrace(new PrintWriter(stack));
-                Files.write(report.toPath(), stack.toString().getBytes(StandardCharsets.UTF_8));
+                PrivateFile.replace(report.toPath(), CrashSummary.describe(error).getBytes(StandardCharsets.UTF_8));
             } catch (Throwable ignored) { /* Preserve the platform's crash handler. */ }
             if (previous != null) previous.uncaughtException(thread, error);
         });
@@ -451,6 +473,8 @@ public abstract class WorkbenchActivity extends Activity {
     }
 
     private void showPreviousCrash() {
+        // Old reports contain arbitrary exception messages. Never display or copy those on upgrade.
+        new File(getFilesDir(), "last-java-crash.txt").delete();
         File report = new File(getFilesDir(), CRASH_REPORT);
         if (!report.isFile()) return;
         try {
@@ -458,7 +482,7 @@ public abstract class WorkbenchActivity extends Activity {
             if (!report.delete()) report.deleteOnExit();
             new AlertDialog.Builder(this)
                     .setTitle("上次运行发生异常")
-                    .setMessage(stack.length() > 12000 ? stack.substring(0, 12000) : stack)
+                    .setMessage(stack)
                     .setPositiveButton("复制诊断信息", (dialog, which) -> {
                         ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                         if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("IDE crash", stack));
@@ -470,7 +494,7 @@ public abstract class WorkbenchActivity extends Activity {
 
     private void buildUi() {
         int width = getResources().getConfiguration().screenWidthDp;
-        compact = width < 760;
+        compact = width < (modernUi() ? 720 : 760);
         if (modernUi()) { buildModernUi(); return; }
         LinearLayout page = column(CHROME);
         page.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -547,7 +571,8 @@ public abstract class WorkbenchActivity extends Activity {
         body.addView(fileDivider, size(dp(8), -1));
         LinearLayout work = column(EDITOR);
         workspace = work;
-        work.addView(buildEditorPane(), new LinearLayout.LayoutParams(-1, 0, 1));
+        editorPane = buildEditorPane();
+        work.addView(editorPane, new LinearLayout.LayoutParams(-1, 0, 1));
         consoleDivider = resizeHandle(false);
         work.addView(consoleDivider, size(-1, dp(8)));
         consolePane = buildConsolePane();
@@ -574,6 +599,7 @@ public abstract class WorkbenchActivity extends Activity {
         boolean enlarged=compact&&getResources().getConfiguration().fontScale>1.3f;
         bar.setPadding(dp(enlarged?4:10), 0, dp(enlarged?4:10), 0);
         ImageView brand = new ImageView(this);
+        toolbarBrand = brand;
         brand.setImageResource(R.drawable.ic_launcher);
         brand.setContentDescription("Pocket Android IDE");
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -595,7 +621,10 @@ public abstract class WorkbenchActivity extends Activity {
             });
             menu.show();
         });
+        filesButton=files;
         bar.addView(files, size(-2, -1));
+        projectButton = toolbarAction("工程", v -> showProject());
+        bar.addView(projectButton, size(-2, -1));
         commandCenter = toolbarAction("工作区 / 文件", v -> promptOpen());
         commandCenter.setSingleLine(true);
         commandCenter.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -620,18 +649,54 @@ public abstract class WorkbenchActivity extends Activity {
         runButton.setVisibility(embeddedWorkspace() ? View.GONE : View.VISIBLE);
         debugButton = toolbarAction("调试", v -> debugCurrent());
         debugButton.setVisibility(embeddedWorkspace() ? View.GONE : View.VISIBLE); bar.addView(debugButton, size(-2, -1));
+        firmwareShortcut=toolbarAction("固件",v->openFirmwareTools());
+        firmwareShortcut.setContentDescription("固件，导入 BIN 或打开本机存档");
+        bar.addView(firmwareShortcut,size(-2,-1));
         uploadButton = toolbarAction("烧录", v -> uploadFirmware());
         uploadButton.setOnLongClickListener(v -> { buildAndUpload(); return true; });
         uploadButton.setVisibility(embeddedWorkspace() ? View.VISIBLE : View.GONE); bar.addView(uploadButton, size(-2, -1));
         devicesButton = toolbarAction("设备", this::openDeviceTools);
         devicesButton.setContentDescription("设备工具菜单");
         devicesButton.setVisibility(embeddedWorkspace() ? View.VISIBLE : View.GONE); bar.addView(devicesButton, size(-2, -1));
-        if (!compact) {
-            capabilityView = toolbarAction("仅编辑", v -> showLanguagePacks());
-            bar.addView(capabilityView, size(-2, -1));
-        }
-        bar.addView(toolbarAction("设置", v -> showSettings()), size(-2, -1));
+        settingsButton=toolbarAction("设置", v -> showSettings());
+        bar.addView(settingsButton, size(-2, -1));
+        styleEmbeddedToolbar(embeddedWorkspace());
         return bar;
+    }
+
+    private void styleEmbeddedToolbar(boolean board) {
+        boolean large = getResources().getConfiguration().fontScale > 1.3f;
+        boolean narrow = compact && getResources().getConfiguration().screenWidthDp < 560;
+        boolean fill = board && (narrow || compact && large);
+        toolbarBrand.setVisibility(fill || compact && large ? View.GONE : View.VISIBLE);
+        commandCenter.setVisibility(fill || compact && large ? View.GONE : View.VISIBLE);
+        firmwareShortcut.setVisibility(board ? View.VISIBLE : View.GONE);
+        projectButton.setVisibility(board && !compact ? View.VISIBLE : View.GONE);
+        for (TextView action : new TextView[]{filesButton,buildButton,firmwareShortcut,uploadButton,devicesButton,settingsButton}) {
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams)action.getLayoutParams();
+            p.width = fill ? 0 : -2;
+            p.weight = fill ? (action==filesButton ? 1.25f : 1f) : 0;
+            action.setLayoutParams(p);
+            int pad = dp(fill ? 2 : 10);
+            action.setPadding(pad,0,pad,0);
+            action.setMaxLines(1);
+            if(fill) action.setAutoSizeTextTypeUniformWithConfiguration(12,Math.min(20, Math.max(13,
+                    Math.round(13*getResources().getConfiguration().fontScale))),1,TypedValue.COMPLEX_UNIT_DIP);
+            else {
+                action.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+                action.setTextSize(13);
+            }
+        }
+        TextView primary=compact?uploadButton:buildButton;
+        primary.setTextColor(board?Color.WHITE:TEXT);
+        primary.setTypeface(Typeface.DEFAULT,board?Typeface.BOLD:Typeface.NORMAL);
+        if(board){
+            android.graphics.drawable.InsetDrawable shape=new android.graphics.drawable.InsetDrawable(
+                    rounded(ACCENT,9),dp(2),dp(6),dp(2),dp(6));
+            primary.setBackground(shape);
+        }else primary.setBackground(null);
+        primary.setPadding(dp(fill ? 2 : 10),0,dp(fill ? 2 : 10),0);
+        uploadButton.setTooltipText("点按烧录已选固件，长按编译并烧录");
     }
 
     private TextView toolbarAction(String title, View.OnClickListener click) {
@@ -796,19 +861,29 @@ public abstract class WorkbenchActivity extends Activity {
             bar.setGravity(Gravity.CENTER_VERTICAL);
             bar.setPadding(dp(14), 0, dp(14), 0);
             TextView tasks = label("任务 / 问题", 11, MUTED, false);
+            tasks.setGravity(Gravity.CENTER_VERTICAL);
             interactive(tasks, v -> showTasks());
             bar.addView(tasks, size(-2, -1));
-            if (compact) {
-                capabilityView = label("仅编辑", 11, TEXT, true);
-                capabilityView.setGravity(Gravity.CENTER);
-                capabilityView.setPadding(dp(12), 0, dp(12), 0);
-                capabilityView.setContentDescription("语言包状态，点按查看语言包");
-                interactive(capabilityView, v -> showLanguagePacks());
-                bar.addView(capabilityView, size(-2, -1));
-            }
-            bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            capabilityView = label("仅编辑", 11, TEXT, true);
+            capabilityView.setGravity(Gravity.CENTER);
+            capabilityView.setPadding(dp(8), 0, dp(8), 0);
+            interactive(capabilityView, v -> showLanguagePacks());
+            bar.addView(capabilityView, compact ? new LinearLayout.LayoutParams(0, -1, 1) : size(-2, -1));
+            usbView = label(usbStatus, 12, TEXT, true);
+            usbView.setTag("workbench.usb");
+            usbView.setGravity(Gravity.CENTER);
+            interactive(usbView, this::openDeviceTools);
+            bar.addView(usbView, new LinearLayout.LayoutParams(0, -1, 1.3f));
+            if (!compact) bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
             cursorView = label("行 1，列 1", 11, MUTED, false);
-            bar.addView(cursorView);
+            bar.addView(cursorView, compact ? new LinearLayout.LayoutParams(0, -1, 1) : size(-2, -1));
+            cursorView.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            for (TextView status : new TextView[]{tasks,capabilityView,usbView,cursorView}) {
+                status.setMaxLines(1);
+                status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                status.setAutoSizeTextTypeUniformWithConfiguration(10, Math.min(16, Math.max(12,Math.round(
+                        12 * getResources().getConfiguration().fontScale))),1,TypedValue.COMPLEX_UNIT_DIP);
+            }
             if (!compact) {
                 TextView details = label("  ·  UTF-8  ·  4 空格", 11, MUTED, false);
                 bar.addView(details);
@@ -858,8 +933,12 @@ public abstract class WorkbenchActivity extends Activity {
     }
 
     private void showEnvironment() {
+        String version;
+        try { version = getPackageManager().getPackageInfo(getPackageName(),0).versionName; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { version = ""; }
         new AlertDialog.Builder(this).setTitle("运行环境")
-                .setMessage(environmentSummary())
+                .setMessage(getApplicationInfo().loadLabel(getPackageManager()) + "  " + version
+                        + "\nAndroid " + android.os.Build.VERSION.RELEASE + "\n\n" + environmentSummary())
                 .setNeutralButton(hasRuntime() ? "运行自检" : "了解", (dialog, which) -> {
                     if (hasRuntime()) probeRuntime();
                 })
@@ -929,6 +1008,19 @@ public abstract class WorkbenchActivity extends Activity {
 
     private void showSettings() {
         if (!modernUi()) { showFontSizeDialog(); return; }
+        WorkbenchSheet panel = sheet("设置");
+        if (embeddedWorkspace()) addDeviceSettings(panel);
+        panel.section("编辑与显示");
+        panel.action("外观与编辑", "字号、字体、高亮、主题和面板尺寸", true, this::showAppearance);
+        panel.action("实体键盘快捷键", "文件切换、搜索和编辑", true, this::showShortcuts);
+        panel.section("开发环境");
+        panel.action("语言包管理", "验证、启用或切换语言包", !editorTaskActive(), this::showLanguagePacks);
+        addBackupSettings(panel);
+        panel.action("关于", "版本和运行环境", true, () -> handleMenuItem("关于"));
+        panel.show();
+    }
+
+    private void showAppearance() {
         String[] choices = {"编辑器字体大小", "浅色主题", "深色主题", "主体色：松绿",
                 "主体色：陶土", "主体色：靛蓝", "选择工作区背景", "背景效果", "重置背景",
                 "文件面板宽度", "输出面板高度", "快捷键", "编辑器字体",
@@ -1610,7 +1702,7 @@ public abstract class WorkbenchActivity extends Activity {
         StringBuilder text = new StringBuilder(active ? "当前：任务运行中，可在运行菜单取消\n\n"
                 : "当前：没有活动任务\n\n");
         if (buildRecords.isEmpty()) text.append("还没有构建记录");
-        else for (String record : buildRecords) text.append(record).append("\n");
+        else text.append(buildRecords.text());
         new AlertDialog.Builder(this).setTitle("任务与构建记录")
                 .setMessage(text.toString())
                 .setNegativeButton("关闭", null)
@@ -1657,9 +1749,25 @@ public abstract class WorkbenchActivity extends Activity {
         boolean show = consolePane.getVisibility() != View.VISIBLE;
         consolePane.setVisibility(show ? View.VISIBLE : View.GONE);
         if (modernUi()) {
-            consoleDivider.setVisibility(show ? View.VISIBLE : View.GONE);
+            layoutConsole();
             getPreferences(MODE_PRIVATE).edit().putBoolean("ide_console_open", show).apply();
         }
+    }
+
+    private void layoutConsole() {
+        if (editorPane == null || consolePane == null) return;
+        boolean open = consolePane.getVisibility() == View.VISIBLE;
+        int height = getResources().getConfiguration().screenHeightDp;
+        boolean device = "设备".equals(consoleTab);
+        boolean full = open && device && height < 460;
+        editorPane.setVisibility(full ? View.GONE : View.VISIBLE);
+        consoleDivider.setVisibility(open && !full ? View.VISIBLE : View.GONE);
+        int limit = device && !compact ? height * 2 / 5 : height / 2;
+        int debugHeight = Math.min(Math.max(consoleHeightDp, 340), Math.max(150, limit));
+        int normalHeight = Math.min(consoleHeightDp, Math.max(120, height - 230));
+        consolePane.getLayoutParams().height = full ? ViewGroup.LayoutParams.MATCH_PARENT
+                : dp(device || "调试".equals(consoleTab) ? debugHeight : normalHeight);
+        consolePane.requestLayout();
     }
 
     private LinearLayout buildSidebar() {
@@ -1677,6 +1785,9 @@ public abstract class WorkbenchActivity extends Activity {
                     }
                 });
                 if ("搜索".equals(title)) section.setContentDescription("项目搜索");
+                section.setMaxLines(1);
+                section.setPadding(dp(2),0,dp(2),0);
+                section.setAutoSizeTextTypeUniformWithConfiguration(11,16,1,TypedValue.COMPLEX_UNIT_DIP);
                 sections.addView(section, new LinearLayout.LayoutParams(0, dp(48), 1));
             }
             panel.addView(sections);
@@ -1709,6 +1820,9 @@ public abstract class WorkbenchActivity extends Activity {
         folderRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView folder = label("⌄  scripts", 12, TEXT, true);
         folderLabel = folder;
+        folder.setSingleLine(true);
+        folder.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        folder.setGravity(Gravity.CENTER_VERTICAL);
         folder.setPadding(dp(16), 0, 0, 0);
         folderRow.addView(folder, new LinearLayout.LayoutParams(0, -1, 1));
         TextView add = label("＋", 19, MUTED, false);
@@ -1729,7 +1843,10 @@ public abstract class WorkbenchActivity extends Activity {
         panel.addView(divider(false));
         if (modernUi()) {
             TextView task = label("任务与最近结果", 12, TEXT, true);
-            task.setPadding(dp(16), dp(12), 0, dp(12));
+            task.setGravity(Gravity.CENTER_VERTICAL);
+            task.setPadding(dp(16), 0, 0, 0);
+            task.setMaxLines(1);
+            task.setEllipsize(android.text.TextUtils.TruncateAt.END);
             interactive(task, v -> showTasks());
             panel.addView(task, size(-1, dp(48)));
         }
@@ -1871,10 +1988,12 @@ public abstract class WorkbenchActivity extends Activity {
                         PythonHighlighter.apply(s, syntaxPalette);
                     else PythonHighlighter.apply(s, light);
                 }
-                if (minimap != null) minimap.setSource(s.toString());
+                String source = s.toString();
+                if (modernUi()) setModified(!filename.isEmpty() && !source.equals(savedText));
+                if (minimap != null) minimap.setSource(source);
                 updateCursor();
                 scheduleCompletion();
-                onEditorContentChanged(filename, workspaceKey(), s.toString());
+                onEditorContentChanged(filename, workspaceKey(), source);
             }
         });
         codeRow.addView(editor, new LinearLayout.LayoutParams(0, -1, 1));
@@ -1906,8 +2025,12 @@ public abstract class WorkbenchActivity extends Activity {
         filenameView.setVisibility(View.GONE);
         breadcrumbView = label("", 12, MUTED, false);
         breadcrumbView.setGravity(Gravity.CENTER_VERTICAL);
-        breadcrumbView.setPadding(dp(17), 0, 0, 0);
-        pane.addView(breadcrumbView, size(-1, dp(30)));
+        breadcrumbView.setTag("workbench.path");
+        breadcrumbView.setSingleLine(true);
+        breadcrumbView.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        breadcrumbView.setPadding(dp(14), 0, dp(12), 0);
+        interactive(breadcrumbView, v -> { if (embeddedWorkspace()) showProject(); else promptOpen(); });
+        pane.addView(breadcrumbView, size(-1, dp(36)));
         editorBackdrop = new FrameLayout(this);
         editorBackdrop.setBackgroundColor(EDITOR);
         wallpaperView = new ImageView(this);
@@ -1966,6 +2089,13 @@ public abstract class WorkbenchActivity extends Activity {
             TextView item = toolbarAction("调试".equals(name) ? "调试控制台" : name,
                     v -> showConsoleTab(name));
             consoleTabViews[index] = item;
+            if(index==3)item.setTag("workbench.device.tab");
+            if (compact) {
+                item.setMaxLines(1);
+                item.setPadding(dp(4),0,dp(4),0);
+                item.setAutoSizeTextTypeUniformWithConfiguration(12,
+                        getResources().getConfiguration().fontScale>1.3f ? 16 : 13,1,TypedValue.COMPLEX_UNIT_DIP);
+            }
             heading.addView(item, size(-2, -1));
         }
         consoleTabViews[0].setSelected(true);
@@ -1976,7 +2106,8 @@ public abstract class WorkbenchActivity extends Activity {
         heading.addView(consoleState);
         cancelTaskButton = toolbarAction("取消任务", v -> cancelRun());
         heading.addView(cancelTaskButton, size(-2, -1));
-        heading.addView(toolbarAction("清空", v -> {
+        LinearLayout actions = row(SURFACE);
+        actions.addView(toolbarAction("清空", v -> {
             if ("调试".equals(consoleTab)) clearDebugOutput();
             else if ("设备".equals(consoleTab)) clearDeviceOutput();
             else {
@@ -1985,10 +2116,23 @@ public abstract class WorkbenchActivity extends Activity {
                 showConsoleTab(consoleTab);
             }
         }), size(-2, -1));
-        heading.addView(toolbarAction("关闭", v -> toggleConsole()), size(-2, -1));
+        actions.addView(toolbarAction("关闭", v -> toggleConsole()), size(-2, -1));
+        if (compact) {
+            for (int k=0;k<actions.getChildCount();k++) {
+                TextView action = (TextView)actions.getChildAt(k);
+                action.setPadding(dp(2),0,dp(2),0);
+                action.setMaxLines(1);
+                action.setAutoSizeTextTypeUniformWithConfiguration(12,
+                        getResources().getConfiguration().fontScale>1.3f ? 16 : 13,1,TypedValue.COMPLEX_UNIT_DIP);
+                action.getLayoutParams().width=dp(48);
+            }
+        }
         android.widget.HorizontalScrollView headingScroll = new android.widget.HorizontalScrollView(this);
         headingScroll.setFillViewport(true); headingScroll.setHorizontalScrollBarEnabled(false); headingScroll.addView(heading);
-        pane.addView(headingScroll, size(-1, dp(48)));
+        LinearLayout strip = row(SURFACE);
+        strip.addView(headingScroll, new LinearLayout.LayoutParams(0,-1,1));
+        strip.addView(actions,size(-2,-1));
+        pane.addView(strip, size(-1, dp(48)));
         pane.addView(divider(false));
         diagnosticButton = toolbarAction("", v -> jumpToBuildDiagnostic());
         diagnosticButton.setSingleLine(true);
@@ -2021,6 +2165,7 @@ public abstract class WorkbenchActivity extends Activity {
         refreshBuildDiagnostic();
         if (modernUi()) {
             String[] names = {"输出", "问题", "构建记录", embeddedWorkspace() ? "设备" : "调试"};
+            if (compact) consoleState.setVisibility("设备".equals(name) ? View.GONE : View.VISIBLE);
             for (int index = 0; index < names.length; index++) {
                 TextView item = consoleTabViews[index];
                 if (item == null) continue;
@@ -2032,13 +2177,7 @@ public abstract class WorkbenchActivity extends Activity {
             }
         }
         if (consolePane.getVisibility() != View.VISIBLE) toggleConsole();
-        if (modernUi() && (debugPanel != null || devicePanel != null) && consolePane.getLayoutParams() != null) {
-            int debugHeight = Math.min(Math.max(consoleHeightDp, 340),
-                    Math.max(150, getResources().getConfiguration().screenHeightDp / 2));
-            consolePane.getLayoutParams().height = dp(("调试".equals(name) || "设备".equals(name))
-                    ? debugHeight : consoleHeightDp);
-            consolePane.requestLayout();
-        }
+        if (modernUi()) layoutConsole();
         if (cancelTaskButton != null) cancelTaskButton.setVisibility(
                 ("调试".equals(name) || "设备".equals(name)) ? View.GONE : View.VISIBLE);
         if (devicePanel != null) devicePanel.setVisibility("设备".equals(name) ? View.VISIBLE : View.GONE);
@@ -2055,7 +2194,7 @@ public abstract class WorkbenchActivity extends Activity {
         if ("输出".equals(name)) outputView.setText(lastOutput);
         else if ("问题".equals(name)) outputView.setText(lastProblem);
         else outputView.setText(buildRecords.isEmpty() ? "尚无构建记录" :
-                android.text.TextUtils.join("\n\n", buildRecords));
+                buildRecords.text());
     }
 
     private void toggleSidebar() {
@@ -2120,7 +2259,10 @@ public abstract class WorkbenchActivity extends Activity {
                     TextView icon = label(symbol, entry.directory ? 17 : 11,
                             entry.directory ? MUTED : (modernUi() ? ACCENT : Color.rgb(207, 164, 83)), true);
                     icon.setGravity(Gravity.CENTER);
-                    itemRow.addView(icon, size(dp(29 + depth * 15), -1));
+                    if (modernUi() && !entry.directory) fitFileMark(icon);
+                    int indent = depth * 15;
+                    icon.setPadding(dp(indent),0,0,0);
+                    itemRow.addView(icon, size(dp((modernUi()?36:29) + indent), -1));
                     TextView item = label(entry.name(), 12, modernUi() ? TEXT
                                     : (active ? TEXT : Color.rgb(204, 204, 204)),
                             entry.directory);
@@ -2153,6 +2295,11 @@ public abstract class WorkbenchActivity extends Activity {
         });
     }
 
+    private void fitFileMark(TextView icon) {
+        icon.setMaxLines(1);
+        icon.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,TypedValue.COMPLEX_UNIT_DIP);
+    }
+
     private void renderLocalFiles() {
         String[] names = scriptsDir.list((dir, name) -> localFile(name)
                 || modernUi() && ImagePreview.supports(name));
@@ -2168,7 +2315,8 @@ public abstract class WorkbenchActivity extends Activity {
             TextView icon = label(modernUi() ? fileMark(name) : "Py", 11,
                     modernUi() ? ACCENT : Color.rgb(207, 164, 83), true);
             icon.setGravity(Gravity.CENTER);
-            row.addView(icon, size(dp(31), -1));
+            if (modernUi()) fitFileMark(icon);
+            row.addView(icon, size(dp(modernUi()?36:31), -1));
             TextView item = label(name, 12, modernUi() ? TEXT
                     : (active ? TEXT : Color.rgb(204, 204, 204)), false);
             item.setGravity(Gravity.CENTER_VERTICAL);
@@ -2455,16 +2603,51 @@ public abstract class WorkbenchActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private String workspacePath() {
+        String root = workspaceFiles == null ? "本机草稿" :
+                (workspaceFiles.isLocal() ? "IDE 副本" : "外部文件夹") + "  /  " + workspaceFiles.name();
+        return filename.isEmpty() ? root : root + "  /  " + filename;
+    }
+
+    private void showProject() {
+        WorkbenchSheet panel = sheet("当前工程");
+        if (!filename.isEmpty()) panel.action("保存文件", (modified ? "未保存 · " : "") + workspacePath(),
+                !editorTaskActive() && editor.isEnabled(), this::saveScript);
+        else panel.note(workspacePath());
+        if (workspaceFiles != null && workspaceFiles.isLocal())
+            panel.note("保存只更新 IDE 内的副本。要把修改带回电脑或其他设备，请导出工程 ZIP。");
+        addProjectActions(panel);
+        panel.action("打开文件夹","通过系统文件选择器访问外部目录",!editorTaskActive() && editor.isEnabled(),this::openFolder);
+        panel.show();
+    }
+
+    private void updateWorkspaceStatus() {
+        boolean board = embeddedWorkspace();
+        if (compact && consoleTabViews[3]!=null) {
+            int slot = Math.max(42, Math.min(52,(getResources().getConfiguration().screenWidthDp-100)/5));
+            for (int i=0;i<consoleTabViews.length;i++) {
+                TextView item=consoleTabViews[i];
+                item.getLayoutParams().width = board ? dp(i==2 ? slot*2 : slot) : -2;
+                item.requestLayout();
+            }
+        }
+        if (breadcrumbView != null) breadcrumbView.setText(workspacePath());
+        if (usbView != null) usbView.setVisibility(board ? View.VISIBLE : View.GONE);
+        if (capabilityView != null) {
+            String summary = capabilitySummary();
+            capabilityView.setText(board ? (compact ? "ESP32-S3" : "ESP32-S3  ·  " + summary) : summary);
+            capabilityView.setContentDescription(summary + "，点按查看语言包");
+        }
+    }
+
     private void updateFilename() {
         String shown = filename.isEmpty() ? "未打开文件" : filename;
         if (filenameView != null) filenameView.setText((modernUi() ? "" : "Py  ") + shown);
-        if (breadcrumbView != null) breadcrumbView.setText(
-                workspaceFiles == null ? "scripts  /  " + shown : workspaceFiles.name() + "  /  " + shown);
         if (folderLabel != null) folderLabel.setText("⌄  "
                 + (workspaceFiles == null ? "scripts" : workspaceFiles.name()));
         if (commandCenter != null) commandCenter.setText("⌕   "
                 + (workspaceFiles == null ? "scripts" : workspaceFiles.name()));
-        if (capabilityView != null) capabilityView.setText(capabilitySummary());
+        if (modernUi()) updateWorkspaceStatus();
         if (emptyHint != null && editorArea != null)
             emptyHint.setVisibility(editorArea.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
         if (modernUi()) renderTabs();
@@ -2473,9 +2656,10 @@ public abstract class WorkbenchActivity extends Activity {
     }
 
     protected final void refreshCapabilityStatus() {
-        if (capabilityView != null) capabilityView.setText(capabilitySummary());
+        if (modernUi()) updateWorkspaceStatus();
         if (modernUi() && runButton != null) {
             boolean embedded = embeddedWorkspace();
+            styleEmbeddedToolbar(embedded);
             if(embedded && devicePanel==null && consolePane!=null){
                 devicePanel=createDevicePanel();
                 if(devicePanel!=null){devicePanel.setVisibility(View.GONE);((ViewGroup)consolePane).addView(devicePanel,new LinearLayout.LayoutParams(-1,0,1));}
@@ -2490,8 +2674,21 @@ public abstract class WorkbenchActivity extends Activity {
         }
     }
 
+    private void setModified(boolean value) {
+        if (modified == value) return;
+        modified = value;
+        if (activeTabTitle != null) updateActiveTab();
+    }
+
+    private void updateActiveTab() {
+        String name = filename.substring(filename.lastIndexOf('/') + 1);
+        activeTabTitle.setText((modified ? "●  " : "") + name);
+        activeTabTitle.setContentDescription(filename + (modified ? "，未保存" : ""));
+    }
+
     private void renderTabs() {
         if (tabs == null) return;
+        activeTabTitle = null;
         tabs.removeAllViews();
         for (String name : new ArrayList<>(openTabs)) {
             LinearLayout tab = row(name.equals(filename) ? EDITOR : SURFACE);
@@ -2501,6 +2698,14 @@ public abstract class WorkbenchActivity extends Activity {
                 if (!name.equals(filename) && saveScript(false)) loadScript(name, false);
             });
             title.setTextColor(active ? TEXT : MUTED);
+            if (active) {
+                activeTabTitle = title;
+                updateActiveTab();
+                tab.post(() -> {
+                    if (activeTabTitle == title)
+                        tab.requestRectangleOnScreen(new android.graphics.Rect(0,0,tab.getWidth(),tab.getHeight()),true);
+                });
+            }
             title.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
             tab.setSelected(active);
             tab.addView(title, size(-2, -1));
@@ -2728,9 +2933,8 @@ public abstract class WorkbenchActivity extends Activity {
         if (requestCode != OPEN_FOLDER_REQUEST || resultCode != RESULT_OK || data == null
                 || data.getData() == null) return;
         Uri tree = data.getData();
-        int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION
-                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-        if (flags != (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
+        final int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        if ((data.getFlags() & flags) != flags) {
             showError("所选文件夹没有读写授权");
             return;
         }
@@ -2838,6 +3042,7 @@ public abstract class WorkbenchActivity extends Activity {
                     if (scriptFile(name).exists()) { showError("脚本已存在"); return; }
                     if (!saveScript(false)) return;
                     filename = name;
+                    savedText = "";
                     editor.setText(initialFileSource(name));
                     outputView.setText("");
                     editorArea.setVisibility(View.VISIBLE);
@@ -2875,6 +3080,7 @@ public abstract class WorkbenchActivity extends Activity {
     private void activateCreatedFile(WorkspaceFiles.Entry created) {
         filename = created.path;
         loadedHash = hash(new byte[0]);
+        savedText = "";
         editor.setText(initialFileSource(filename));
         editorArea.setVisibility(View.VISIBLE);
         outputView.setText("");
@@ -2951,7 +3157,8 @@ public abstract class WorkbenchActivity extends Activity {
             filename = name;
             if (modernUi() && !openTabs.contains(name)) openTabs.add(name);
             loadedHash = hash(bytes);
-            editor.setText(new String(bytes, StandardCharsets.UTF_8));
+            savedText = new String(bytes, StandardCharsets.UTF_8);
+            editor.setText(savedText);
             editor.setSelection(0);
             editorArea.setVisibility(View.VISIBLE);
             updateFilename();
@@ -2973,9 +3180,10 @@ public abstract class WorkbenchActivity extends Activity {
     private boolean saveScript(boolean notify) {
         if (filename.isEmpty() || editorArea.getVisibility() != View.VISIBLE) return true;
         try {
-            byte[] bytes = editor.getText().toString().getBytes(StandardCharsets.UTF_8);
+            String text = editor.getText().toString();
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
             if (workspaceFiles == null) {
-                Files.write(scriptFile(filename).toPath(), bytes);
+                PrivateFile.replace(scriptFile(filename).toPath(), bytes);
                 loadedHash = hash(bytes);
             }
             else {
@@ -2996,6 +3204,8 @@ public abstract class WorkbenchActivity extends Activity {
                 }
                 loadedHash = hash(bytes);
             }
+            savedText = text;
+            setModified(false);
             if (notify) Toast.makeText(this, "已保存 " + filename, Toast.LENGTH_SHORT).show();
             return true;
         } catch (IOException e) { showError("保存失败：" + e.getMessage()); return false; }
@@ -3214,7 +3424,7 @@ public abstract class WorkbenchActivity extends Activity {
         showConsoleTab("构建记录");
         consoleState.setText("构建中…");
         buildRecords.add("构建中 · " + name);
-        outputView.setText(android.text.TextUtils.join("\n\n", buildRecords));
+        outputView.setText(buildRecords.text());
         activeRun = runner.submit(() -> {
             String message;
             boolean ok = false;
@@ -3430,18 +3640,24 @@ public abstract class WorkbenchActivity extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
-        if (modernUi()) outState.putStringArrayList("openTabs", new ArrayList<>(openTabs));
+        if (modernUi()) outState.putStringArrayList("openTabs", EditorRecovery.tabs(openTabs));
+        outState.putString("editor.workspace", workspaceKey());
         outState.putString("pendingCreateFolder", pendingCreateFolder);
         outState.putString("pendingCreateName", pendingCreateName);
         outState.putString("pendingCreateTree", pendingCreateTree == null ? null : pendingCreateTree.toString());
         outState.putString("filename", filename);
-        outState.putString("source", editor.getText().toString());
         outState.putByteArray("loadedHash", loadedHash);
+        try {
+            recovery.save(outState, getNoBackupFilesDir(),
+                    pendingRecoverySource == null ? currentSource() : pendingRecoverySource,
+                    pendingRecoverySource != null);
+        } catch (IOException failure) {
+            Toast.makeText(this, "未能保存页面草稿，请检查剩余空间并手动保存文件", Toast.LENGTH_LONG).show();
+        }
         outState.putLong("packageUpdateTime", packageUpdateTime());
-        outState.putString("pendingRecoverySource", pendingRecoverySource);
         outState.putString("pendingRecoveryFilename", pendingRecoveryFilename);
         outState.putInt("selection", editor.getSelectionStart());
-        outState.putString("output", outputView.getText().toString());
+        outState.putString("output", EditorRecovery.preview(outputView.getText()));
         super.onSaveInstanceState(outState);
     }
 
@@ -3462,6 +3678,7 @@ public abstract class WorkbenchActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (isFinishing()) recovery.discard();
         runGeneration++;
         completionGeneration++;
         fileRefreshGeneration++;

@@ -2,19 +2,29 @@
 
 # Pocket Android IDE
 
-A lightweight coding workspace for ARM64 Android tablets. The IDE handles editing, project files, and task views; separately installed language packs provide Python and C/C++ execution, builds, and debugging.
+An ARM64 Android workspace for phones and tablets. Compile and flash Arduino projects on an ESP32-S3, plot serial output, or run and debug Python and C/C++ locally.
 
-**[ESP32-S3 M23 pre-release · IDE 0.25.6 + Arduino pack 0.9.1](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.25.6-esp32-m23)** · [Setup and S3Bench](docs/ESP32-S3-M23-TEST-2026-12-27.md)
+**[Download 1.0.0 installer ZIP](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v1.0.0/Pocket-Android-IDE-1.0.0.zip)** · [Stable release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v1.0.0) · [Setup and migration (中文)](docs/RELEASE-1.0.md) · [Data and permissions (中文)](docs/PRIVACY.md)
 
-**Python and C/C++ preview · `0.3.0-alpha.1`** · Android API 26+ · ARM64
+> **Back up before updating.** M23, M2 and other debug-signed previews require migration. Export projects, drafts and firmware and verify the copies elsewhere before removing any installation. Officially signed M27 and RC1 builds support in-place updates.
 
-This preview adds optional Python library APKs, NumPy and Matplotlib bundles, and image previews inside the IDE. Language Pack API v1 remains compatible with the existing C/C++ pack.
+## Quick start
+
+1. Install the [IDE](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v1.0.0/ide-1.0.0.apk) on ARM64 Android 8.0 or later. If using the ZIP, extract it first.
+2. Choose the [Arduino ESP32-S3](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v1.0.0/arduino-esp32-1.0.0.apk), [Python](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v1.0.0/python-1.0.0.apk) or [C/C++](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v1.0.0/cpp-1.0.0.apk) pack. For the board, the IDE and Arduino pack are sufficient.
+3. Open **Settings → Language pack manager** (设置 → 语言包管理). Run **Verify and Enable**, then enable the capabilities that passed. Check the [SHA-256 list](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v1.0.0/SHA256SUMS.txt) before installation.
+
+## ESP32-S3
+
+Use an Android USB Host device and the board’s native USB-OTG data port. The profile uses Arduino Core 3.0.7, a 4 MiB flash layout and disabled PSRAM. Back up the board before a full write, which replaces the first 4 MiB. If the serial monitor stays silent after reconnecting the board, stop monitoring, press RESET and reopen it.
+
+Build multi-tab .ino and multi-file C/C++ projects with incremental compilation, cross-file diagnostics, project libraries and 14 bundled libraries. Compare firmware, update the application partition, archive builds and export serial logs and plots. Project ZIP imports create independent copies. See [pack builds](packs/arduino-esp32/README.md) and the [embedded build API](docs/language-pack-api/embedded-v1/README.md).
 
 > [Pocket PyTorch Lab is a separate project](https://github.com/LotusXanderYang/PocketPyTorchLab). It is an offline CPU training app and does not require this IDE.
 
 ## Highlights
 
-- **Install only the languages you need.** The base IDE APK is about 301 KB and contains no Python, PyTorch, or C/C++ toolchain. Before enabling a language pack, the IDE checks its identity, signature, permissions, declared capabilities, and on-device self-tests.
+- **Install only the languages you need.** The base IDE APK is about 379 KiB and contains no Python, PyTorch, or C/C++ toolchain. Before enabling a language pack, the IDE checks its identity, signature, permissions, declared capabilities, and on-device self-tests.
 - **Edit and debug in one workspace.** A file tree, tabs, search, output, problems, build logs, and task status sit alongside debugging controls. Debugging supports breakpoints, stepping, continue, pause, variables, call stacks, and source locations for errors.
 - **Designed for touch and physical keyboards.** Long-press a file to delete it or tap a completion suggestion. The editor also supports indentation, paired delimiters, save shortcuts, imported fonts, and custom syntax colors.
 - **Choose your own project folder.** Grant a writable folder through Android's system file picker. Runs use a project snapshot; before writing results back, the IDE checks for external edits to avoid overwriting them.
@@ -25,19 +35,12 @@ This preview adds optional Python library APKs, NumPy and Matplotlib bundles, an
 | Component | Available now | Scope |
 | --- | --- | --- |
 | IDE | Project editing, SAF workspaces, appearance settings, task and debug UI, image preview | Cannot execute code on its own |
-| [Python pack](packs/python/README.md) | CPython 3.14.6 execution, completion, diagnostics, DAP debugging, cancellation | Optional library APKs provide NumPy and Matplotlib; no general `pip install` or PyTorch |
+| [Arduino pack](packs/arduino-esp32/README.md) | On-device compilation, flashing and serial monitoring | ESP32-S3 native USB |
+| [Python pack](packs/python/README.md) | CPython 3.14.6 execution, completion, diagnostics, DAP debugging, cancellation | This release excludes NumPy, Matplotlib, general `pip install` support and PyTorch |
 | [C/C++ pack](packs/cpp/README.md) | Clang/LLD builds and execution, completion, diagnostics, LLDB debugging | Single-target course projects; multi-file projects use `.pocket-cpp.json` |
 | [Echo sample pack](sample-pack/README.md) | API and permission-boundary example | For pack developers and testing |
 
-The IDE and both published language packs passed fresh-install, writable-workspace, self-test, and multi-file C project checks on BTK-W00. Python file writeback and C/C++ debugging also have device records from MAG-AN00 and MRO-W00. Android API 26 and devices with 16 KB memory pages have not yet been tested. See each component's README and the [stage 9 acceptance record](docs/STAGE9-FINAL-ACCEPTANCE-2026-10-31.md) for the tested scope.
-
-## Install and get started
-
-1. Download the IDE and updated Python pack from [v0.3.0-alpha.1](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.3.0-alpha.1). The compatible C/C++ pack remains in [v0.2.0-alpha.1](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.2.0-alpha.1). Check `SHA256SUMS.txt` before installing.
-2. In the IDE, choose **File → Open Folder** (`文件 → 打开文件夹`) and grant access to a writable folder. In some HarmonyOS Android compatibility environments, native folders can be browsed but reject writes.
-3. Open **Language Packs** (`语言包`), review the package name, signature, and permissions, then run **Verify and Enable** (`验证并启用`) and **Enable Passed Capabilities** (`启用通过的能力`). Open a `.py`, `.c`, or `.cpp` file to use the capabilities that passed verification.
-
-The new IDE's package ID is `com.example.pocketandroidide`, so it can coexist with the [earlier `v0.1.2-beta.5` app](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.1.2-beta.5). Private files from that app do not migrate automatically; grant the SAF workspace again in the new IDE. An in-place update requires a matching signing key. Back up private files before uninstalling. The `v0.2.0-alpha.1` release predates the repository split and still contains a Lab APK; future Lab source and releases are maintained in the [Lab repository](https://github.com/LotusXanderYang/PocketPyTorchLab).
+Device tests passed for the RC1 to 1.0.0 upgrade, data retention, ESP32 compilation and flashing, Python file writeback, C++ breakpoint debugging and restart. External SD hardware, API 26 and 16 KB page devices still need physical testing. See the [release materials](docs/RELEASE-1.0-SOURCES.md).
 
 ## Build from source
 
@@ -53,9 +56,11 @@ cd PocketAndroidIDE
 
 See the [C/C++ pack guide](packs/cpp/README.md) for its pinned toolchain and build steps, the [third-party source guide](docs/THIRD-PARTY-SOURCE.md) for archive and license provenance, and the [Lab repository](https://github.com/LotusXanderYang/PocketPyTorchLab) for its independent build. The former combined source remains available in the `v0.2.0-alpha.1` tag and earlier commits.
 
-Project-owned source is under the [MIT License](LICENSE). Bundled tools and language-pack dependencies retain their own licenses; the earlier combined runtime is documented in the [historical notices](THIRD_PARTY_NOTICES.md).
+Project-owned source is under the [MIT License](LICENSE). Bundled tools and language-pack dependencies retain their own licenses; see the [third-party notices](THIRD_PARTY_NOTICES.md).
 
-## Python libraries and images
+## Python libraries and images in earlier previews
+
+These preview extensions are outside the 1.0.0 bundle. Their compatibility with the new signing identity has not been tested.
 
 Install a library APK, then open **Language Packs → Python Library Extensions** to review, verify, and enable it. Choose either standalone NumPy or the self-contained Matplotlib + NumPy bundle. Before switching native libraries, disable the previous selection and restart the Python process. If an old NumPy module still causes a conflict, keep standalone NumPy disabled and restart the device.
 
@@ -63,14 +68,4 @@ Matplotlib uses the Agg backend to save PNG files. Tap a generated image in the 
 
 NumPy calculations, repeated runs, and debugging were confirmed by the tablet user; Matplotlib image output also succeeded. Full Matplotlib debugging/uninstall regression, API 26, and 16 KB page devices remain untested. See the [preview record](docs/IMAGE-PREVIEW-2026-11-24.md).
 
-For extension authors, the release includes [Extension-APIs-v1.zip](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v0.3.0-alpha.1/Extension-APIs-v1.zip): both [Language Pack API v1](docs/language-pack-api/v1/README.md) and [Python Library APK API v1](docs/python-library-api/v1/README.md), their AI prompts, schemas, SDK, and templates. It is a reference kit for a matching repository checkout.
-
-## ESP32-S3 · M23 · 0.25.6
-
-Pair IDE `0.25.6-m23` with the optional Arduino pack `0.9.1-m23` for local builds, flashing and serial monitoring on ARM64 Android. Keep the existing pack if it matches this version. The public [M2 pre-release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.4.2-esp32-m2) covers the earlier single-file C++ workflow.
-
-- Build multi-file C++, multi-tab .ino sketches and GNU C17 modules. Use 14 bundled libraries, incremental compilation and cross-file diagnostics.
-- Compare firmware, update the application partition, archive builds and export serial logs and plots. Project ZIP imports create editable copies.
-- Use native USB-OTG, Arduino Core 3.0.7, a 4 MiB Quad Flash layout and PSRAM disabled. Back up data before flashing. A full write replaces the first 4 MiB.
-
-See [setup and S3Bench](docs/ESP32-S3-M23-TEST-2026-12-27.md), [release notes](docs/RELEASE-0.25.6-esp32-m23.md), [pack builds](packs/arduino-esp32/README.md) and the [embedded build API](docs/language-pack-api/embedded-v1/README.md). The serial monitor stops on disconnect. After reconnecting the board, [press RESET once and open the monitor manually](docs/ESP32-S3-M23-RESET.md).
+For extension authors, the earlier preview includes [Extension-APIs-v1.zip](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/download/v0.3.0-alpha.1/Extension-APIs-v1.zip): both [Language Pack API v1](docs/language-pack-api/v1/README.md) and [Python Library APK API v1](docs/python-library-api/v1/README.md), their AI prompts, schemas, SDK, and templates. It is a reference kit for a matching repository checkout.

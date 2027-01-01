@@ -14,17 +14,17 @@ android {
     }
     buildTypes {
         debug {
-            if (!preservedDebugKeystore.isFile())
-                throw new GradleException('缺少沿用的调试签名密钥；拒绝生成无法覆盖安装的 C/C++ 语言包')
             signingConfig signingConfigs.preservedDebug
         }
+        release { debuggable false }
     }
+    packaging.jniLibs.keepDebugSymbols += ['**/*.so']
     defaultConfig {
         applicationId 'org.idecpp'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0-stage8'
+        versionCode 3
+        versionName '1.0.0'
         ndk { abiFilters 'arm64-v8a' }
     }
     buildFeatures { aidl true }
@@ -32,6 +32,13 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.matching { it.name == 'preDebugBuild' }.configureEach {
+    doFirst {
+        if (!rootProject.file('.toolchain/android-user/debug.keystore').isFile())
+            throw new GradleException('缺少沿用的调试签名密钥，拒绝构建签名不兼容的调试版')
     }
 }
 

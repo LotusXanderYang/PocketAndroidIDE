@@ -139,6 +139,9 @@ final class ArduinoProjects {
 
     static void publish(ArduinoZip archive,File home,File dest)throws IOException{
         Files.createDirectories(home.toPath());
+        long bytes=0;
+        for(byte[] data:archive.files.values())bytes+=data.length;
+        PrivateFile.checkSpace(PrivateFile.usable(home),bytes);
         File staging=Files.createTempDirectory(home.toPath(),".copy-").toFile();
         try{
             for(Map.Entry<String,byte[]> entry:archive.files.entrySet()){

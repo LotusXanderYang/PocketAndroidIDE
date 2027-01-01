@@ -92,7 +92,7 @@ final class LibraryShelf {
             }
         }
     }
-    private static ArduinoZip read(File dir)throws IOException{
+    static ArduinoZip read(File dir)throws IOException{
         ArduinoZip zip=new ArduinoZip(dir.getName(),true);
         collect(zip,dir,"",0);
         if(new ArduinoLibrary(zip).headers.isEmpty())throw new IOException("缺少公开头文件");

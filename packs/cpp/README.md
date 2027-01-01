@@ -1,10 +1,10 @@
-# Pocket C/C++（0.2.0 Alpha 语言包）
+# Pocket C/C++ 语言包 1.0.0
 
 这是独立安装的 ARM64 Android Language Pack API v1 APK，包名 `org.idecpp`。它在自己的 `:compiler` 服务进程中运行 Clang/LLD/LLDB 21.1.8。IDE 基础 APK 不含编译器或调试器。目标是课程中的单目标 C/C++ 项目；不提供交互式终端、任意第三方库管理或可导出的安装包。
 
 ## 使用
 
-1. 安装阶段 4 及更新版 IDE，再安装本语言包 APK。安装包不需要网络权限，也不会在首次运行时联网下载工具链。
+1. 安装 1.0.0 主 IDE，再安装本语言包 APK。此语言包不需要网络权限，也不会在首次运行时联网下载工具链。
 2. 在 IDE 左侧“语言包”选择 `org.idecpp`，查看来源、签名、APK 哈希及权限，点击“验证并启用”。自检逐项覆盖初始化、语法检查、补全、诊断、构建、运行、C/C++ 跨文件调试、取消、大输出、崩溃恢复和协议错误。安装或更新后须重新验证。
 3. 通过“文件 → 打开文件夹”选择可写 SAF 工作区。打开 `.c`、`.cpp`、`.cc` 或 `.cxx`，可使用“构建”“运行”“检查当前文件”。输入标识符时，IDE 从本地轻量词表和当前文件声明立即给出候选，在光标旁显示与 Python 编辑器相同的补全弹窗；“文件 → 补全建议”会继续向已验证的语言包请求项目级候选，并更新同一个弹窗。↑↓ 选择、Enter 插入，Ctrl+K 或点击弹窗底部关闭。补全初版仅覆盖关键字、常用标准库名称和课程项目源码中的声明，不提供 LSP 语义推断。语言包请求在后台执行，使用临时源码快照，不会自动保存或写回 SAF 工作区。
 4. 不带配置时仅编译当前源文件。多文件课程项目在入口文件同目录或工作区根目录放 **`.pocket-cpp.json`（文件名开头必须有英文句点 `.`）**。配置中的路径相对于所选 SAF 工作区根目录。若误命名为 `pocket-cpp.json`，IDE 会按单文件编译，运行时可能报缺少另一个源文件中的符号。例如本目录下的 [C 样例](examples/stage5_c_course/.pocket-cpp.json) 与 [C++ 样例](examples/stage5_cpp_course/.pocket-cpp.json) 都在根目录 `PocketIDEStage5` 的两个子目录中：
@@ -48,4 +48,4 @@ python ./packs/cpp/generate_manifest.py
 
 阶段 8 LLDB 闭包的 `.deb` 总量为 **101,217,452 字节**；已在 MRO-W00 验证的当前 C/C++ 调试 APK 为 **103,278,590 字节**，IDE APK 为 **267,553 字节**。调试器使语言包明显增大，且设备私有工具链也需要更多空间。若要缩小体积，需定制只含 AArch64 后端的 LLVM/LLDB 并重新完成许可证与实机回归。
 
-许可证和完整依赖清单见 APK 内 [第三方声明](src/main/assets/THIRD_PARTY_NOTICES.md) 与 `src/main/assets/licenses/`。已验证 APK 在 [v0.2.0-alpha.1 Release](https://github.com/LotusXanderYang/PocketPythonIDE/releases/tag/v0.2.0-alpha.1)，哈希与兼容条件见[静态语言包目录](../../docs/language-pack-index.json)。
+许可证和依赖清单见 APK 内的[第三方声明](src/main/assets/THIRD_PARTY_NOTICES.md)。请从 [v1.0.0 Release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v1.0.0) 下载与主 IDE 同签名的语言包，参见[静态语言包目录](../../docs/language-pack-index.json)。

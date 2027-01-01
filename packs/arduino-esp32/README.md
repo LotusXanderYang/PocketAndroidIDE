@@ -1,12 +1,12 @@
 # Arduino ESP32-S3 语言包
 
-本模块是同仓库内的 Gradle 子项目，生成独立安装的语言包 APK。编译器和目标库由该包提供，主 IDE 负责文件、编辑器、USB 烧录和串口。包名为 `org.pocketide.arduinoesp32`，当前开发版本为 `0.9.1-m23`。本版修复跨构建目录的缓存失效，详见 [M23 增量编译回归记录](../../docs/ESP32-S3-M23-CACHE-FIX.md)。
+本模块是同仓库内的 Gradle 子项目，生成独立安装的语言包 APK。编译器和目标库由该包提供，主 IDE 负责文件、编辑器、USB 烧录和串口。包名为 `org.pocketide.arduinoesp32`。
 
 当前支持 ESP32-S3、Arduino Core 3.0.7、4 MiB Quad Flash、三种分区预设、关闭 PSRAM，启用 USB-OTG CDC。实际下载通道由 ROM 识别，用户原设备识别为 USB Serial/JTAG。支持单文件 C++、多标签 `.ino` 草图、混合工程和工程级 C++ 库。普通函数可以自动生成声明，复杂函数请手写声明。主 IDE 可按需从 Arduino 官方索引搜索和下载源码库，依赖由用户选择安装。语言包保持离线。
 
 ## 安装与使用
 
-1. 覆盖安装 `0.15.0-m13` 主 IDE 和 `0.7.0-m10` 语言包。主 IDE 继续使用 `com.example.pocketandroidide` 和原调试证书。旧 ESP32 原型应用可继续保留。
+1. 从 [v1.0.0 Release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v1.0.0) 安装主 IDE 与 Arduino 包。调试签名版用户请先阅读[迁移说明](../../docs/RELEASE-1.0.md)。
 2. 在主 IDE 的“语言包”中选择 Arduino，查看包名、签名、权限和能力，验证后启用。首次验证会解压组件并构建测试固件，请保持前台。
 3. 选择“文件 → 新建 Arduino 工程”并选取模板，或用“导入工程 ZIP”恢复已有源码。内部多文件工程可通过“工程设置”配置编译。直接编辑外部目录时请先打开独立文件夹，再勾选“文件 → 多文件工程”。单文件模式下可直接新建 `sketch.cpp` 或 `sketch.ino`。详见 [多标签草图和实机验证](../../docs/ESP32-S3-M4-INO-2026-12-18.md)。
 4. 用 Type-C 数据线连接开发板，手动 BOOT/RESET 进入下载模式。点击烧录，授权后核对固件、目标设备及覆盖范围，再确认写入。烧录完成后手动 RESET。可在确认窗口勾选本次复位后自动启动串口监视，见 [M7 USB 授权与复位后监视](../../docs/ESP32-S3-M7-USB-2026-12-21.md)。

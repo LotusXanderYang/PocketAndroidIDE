@@ -1,0 +1,578 @@
+{
+  "esp": {
+    "chmorgan/esp-libhelix-mp3": {
+      "checkedFiles": 75,
+      "checksumsSha256": "b0502e8286aa15656725d3030d395e51382902b8f81fa2a55960bc3a88394356",
+      "checksumsUrl": "https://components-file.espressif.com/components/chmorgan/esp-libhelix-mp3/1.0.3/CHECKSUMS.json",
+      "component_hash": "cbb76089dc2c5749f7b470e2e70aedc44c9da519e04eb9a67d4c7ec275229e53",
+      "file": "chmorgan__esp-libhelix-mp3.zip",
+      "sha256": "70f14d11c2ce356ee801b9692d37c45acfeb00662239544a7416d32459cf7ca0",
+      "url": "https://components-file.espressif.com/components/chmorgan/esp-libhelix-mp3/1.0.3/chmorgan__esp-libhelix-mp3-v1.0.3.zip",
+      "version": "1.0.3"
+    },
+    "espressif/cbor": {
+      "checkedFiles": 66,
+      "checksumsSha256": "86733a286e9d94d5bc7ead916d1c24ff8ca4568bd5da48198d56b4b91c6ebd9b",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/cbor/0.6.0~1/CHECKSUMS.json",
+      "component_hash": "440f4ee4504841cc9b4f3a8ef755776a612ac9dace355514c68b999868f990ff",
+      "file": "espressif__cbor.zip",
+      "sha256": "1d37668fa3c6a2f2ca2f4f33815fed4df317a77dc9a8d7c8bd4d986b5de6919f",
+      "url": "https://components-file.espressif.com/components/espressif/cbor/0.6.0~1/espressif__cbor-v0.6.0_1.zip",
+      "version": "0.6.0~1"
+    },
+    "espressif/esp-dl": {
+      "component_hash": "c94bbaf8e27a1d20718db600a93cc5c8c3342dab0de680d87c75420c253a4a43",
+      "file": "espressif__esp-dl.tar.gz",
+      "repo": "espressif/esp-dl",
+      "sha256": "7be3f9b4306c5cfa3145e615b993647f3f18ef365d0662566d733703dce2a1a0",
+      "url": "https://codeload.github.com/espressif/esp-dl/tar.gz/af7808ba09448ce82c704455975d4cf1e4305fd7",
+      "version": "af7808ba09448ce82c704455975d4cf1e4305fd7"
+    },
+    "espressif/esp-dsp": {
+      "checkedFiles": 519,
+      "checksumsSha256": "1ce4300b74aa037b69faeb1d2143ab5ca564d654b7621847987c5ede37b8dc9e",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-dsp/1.4.12/CHECKSUMS.json",
+      "component_hash": "3e7bbd487f1357a1d4944d0c85966d049501ea281b8a4c7f93f7cfedd5b7f23d",
+      "file": "espressif__esp-dsp.zip",
+      "sha256": "65bc4cde21feff58b475a3f06f061daa16ec303fbdf7754f63b69159d2fc10bd",
+      "url": "https://components-file.espressif.com/components/espressif/esp-dsp/1.4.12/espressif__esp-dsp-v1.4.12.zip",
+      "version": "1.4.12"
+    },
+    "espressif/esp-modbus": {
+      "checkedFiles": 83,
+      "checksumsSha256": "61c7a1f32ddd8e08eb7cc31f53711a6aec62d52f2e5862692b17e896e0f83ef0",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-modbus/1.0.16/CHECKSUMS.json",
+      "component_hash": "2168e6b4cbda4d0281a2a2d1a40a3848e231473b2690d73217e3600fd2c98c12",
+      "file": "espressif__esp-modbus.zip",
+      "sha256": "d54f994b6dc3e9986ae6f82f5f39542fd7093e14bf845a41f0974e875f9700b3",
+      "url": "https://components-file.espressif.com/components/espressif/esp-modbus/1.0.16/espressif__esp-modbus-v1.0.16.zip",
+      "version": "1.0.16"
+    },
+    "espressif/esp-nn": {
+      "checkedFiles": 70,
+      "checksumsSha256": "4b2dc2efbb7d8f015935212e14a9ee6fb92d8bfd024b6d0d5fbca319fe4c8cd1",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-nn/1.1.0/CHECKSUMS.json",
+      "component_hash": "f6f2851ce82137a66e4265071c9b852bbe0130b882a18dea9f03faea7bf1295a",
+      "file": "espressif__esp-nn.zip",
+      "sha256": "1bb3d7880644e4c073c5a724b8e39f7309c339b43a474df7df541bd7ed402a3a",
+      "url": "https://components-file.espressif.com/components/espressif/esp-nn/1.1.0/espressif__esp-nn-v1.1.0.zip",
+      "version": "1.1.0"
+    },
+    "espressif/esp-serial-flasher": {
+      "checkedFiles": 99,
+      "checksumsSha256": "d2e7912bd51c28a8b684fb1502b1684fdaabc9646e4a13d8d54d12b8a51a8a49",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-serial-flasher/0.0.11/CHECKSUMS.json",
+      "component_hash": "dcc42a16712a1a636509cf0bf90e14032d7f2141784b533613b267b6aa318d52",
+      "file": "espressif__esp-serial-flasher.zip",
+      "sha256": "f5f1347deb43747f6e7af9dfd38c52b78faf2f38465041ea53821d46636270a4",
+      "url": "https://components-file.espressif.com/components/espressif/esp-serial-flasher/0.0.11/espressif__esp-serial-flasher-v0.0.11.zip",
+      "version": "0.0.11"
+    },
+    "espressif/esp-sr": {
+      "checkedFiles": 340,
+      "checksumsSha256": "a39ea80e4ff5d774ccf993396fe5caad4366d6670ee9d0cbc9d9c72e6cf57ac6",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-sr/1.9.2/CHECKSUMS.json",
+      "component_hash": "4aff7847709bd996ea8c381b794fe44a9db9fb5050684dc5715de07331eb70bc",
+      "file": "espressif__esp-sr.zip",
+      "sha256": "f18df27d2cd88399d7fb8405b6117f09219ac004a4417b1f376ab87dd9ce93d9",
+      "url": "https://components-file.espressif.com/components/espressif/esp-sr/1.9.2/espressif__esp-sr-v1.9.2.zip",
+      "version": "1.9.2"
+    },
+    "espressif/esp-tflite-micro": {
+      "checkedFiles": 550,
+      "checksumsSha256": "26f49db07031e4a0211198fbd247aae128b97f2e8305ecdf8a02d335d1cbc5bb",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-tflite-micro/1.3.1/CHECKSUMS.json",
+      "component_hash": "28c9fd43c9896bd8676c0b5bfa73598e58f421d04e1a46be788d27a71c9b4cec",
+      "file": "espressif__esp-tflite-micro.zip",
+      "sha256": "de044d8123ab6e9b518bc9c6e6800fa41a5a16c996c2192cce84f53bdf4512b7",
+      "url": "https://components-file.espressif.com/components/espressif/esp-tflite-micro/1.3.1/espressif__esp-tflite-micro-v1.3.1.zip",
+      "version": "1.3.1"
+    },
+    "espressif/esp-zboss-lib": {
+      "checkedFiles": 150,
+      "checksumsSha256": "f85361b544ad1c3bf68b36c9b9604f04c5964cb55b4eabc92dcbbcb98a7d2e7a",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-zboss-lib/1.5.1/CHECKSUMS.json",
+      "component_hash": "5a97b85339c49541c70332de19a210b86abd72f2614f3e8e521e72a358697cac",
+      "file": "espressif__esp-zboss-lib.zip",
+      "sha256": "c6ef8e170fe2056775ad09220bf8486b577d75742259589fcffb92000dcf3dcb",
+      "url": "https://components-file.espressif.com/components/espressif/esp-zboss-lib/1.5.1/espressif__esp-zboss-lib-v1.5.1.zip",
+      "version": "1.5.1"
+    },
+    "espressif/esp-zigbee-lib": {
+      "checkedFiles": 101,
+      "checksumsSha256": "84265d325249f80093bfbf5a2b85c02a2ddc8844c688c9ba82f2790ec447126c",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp-zigbee-lib/1.5.1/CHECKSUMS.json",
+      "component_hash": "1c50543fc947ba8a6c58bb27b485b8ae0f4133965eafd445dd7cec9a674fcab0",
+      "file": "espressif__esp-zigbee-lib.zip",
+      "sha256": "d717abd8e40f6879725ffcaf160932841ef6908c025503688385ce8efa5f6060",
+      "url": "https://components-file.espressif.com/components/espressif/esp-zigbee-lib/1.5.1/espressif__esp-zigbee-lib-v1.5.1.zip",
+      "version": "1.5.1"
+    },
+    "espressif/esp32-camera": {
+      "component_hash": "2ae1daea8bd3cfb1fe37d481b548b30c518884873657c0fb085abda583ea34d4",
+      "file": "espressif__esp32-camera.tar.gz",
+      "repo": "espressif/esp32-camera",
+      "sha256": "74cbef1387038a8677ad878288528e7d5cda310cc5c6e52fc0da3a278c6e0596",
+      "url": "https://codeload.github.com/espressif/esp32-camera/tar.gz/0054ab76046d2879ca9682edb2419b0613b06acd",
+      "version": "0054ab76046d2879ca9682edb2419b0613b06acd"
+    },
+    "espressif/esp_diag_data_store": {
+      "checkedFiles": 15,
+      "checksumsSha256": "d01d361ec3da1d23406cc5845d0d4cdc40152440ddc7b6f4aff4e641427a2653",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_diag_data_store/1.0.2/CHECKSUMS.json",
+      "component_hash": "c1e5cf62f545d2b136db299f4df1b228b9840be5bc3410c9ad2d2a882b5c0d64",
+      "file": "espressif__esp_diag_data_store.zip",
+      "sha256": "aaae471f87b03539b45505b97e0ef2da6a060343dc88169cd7825e9f82141c93",
+      "url": "https://components-file.espressif.com/components/espressif/esp_diag_data_store/1.0.2/espressif__esp_diag_data_store-v1.0.2.zip",
+      "version": "1.0.2"
+    },
+    "espressif/esp_diagnostics": {
+      "checkedFiles": 18,
+      "checksumsSha256": "6972b168b5aa50dea4723e3ba6585a13a9df5e713a7b152ed39877464b2c6481",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_diagnostics/1.2.1/CHECKSUMS.json",
+      "component_hash": "5ea8e8da8217ed9ed778db3973139e726e17cd27ef5cf6429c787d19226c79f3",
+      "file": "espressif__esp_diagnostics.zip",
+      "sha256": "83020ec1b26c9154627f4ea28356ae3429528fbb805153165aff86172154653e",
+      "url": "https://components-file.espressif.com/components/espressif/esp_diagnostics/1.2.1/espressif__esp_diagnostics-v1.2.1.zip",
+      "version": "1.2.1"
+    },
+    "espressif/esp_insights": {
+      "checkedFiles": 25,
+      "checksumsSha256": "eac72255f129fcadba1b11919ce1e5c78d27b69dc3cf9faf8703fea041ae0feb",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_insights/1.2.2/CHECKSUMS.json",
+      "component_hash": "4015c524b9955528f941268cf080174076b195800de910d061efc46113bc2e0c",
+      "file": "espressif__esp_insights.zip",
+      "sha256": "0a9e23b132b91e53d7929f59b32814e1114784cef6dd8eff6457bf6d49d42a7c",
+      "url": "https://components-file.espressif.com/components/espressif/esp_insights/1.2.2/espressif__esp_insights-v1.2.2.zip",
+      "version": "1.2.2"
+    },
+    "espressif/esp_modem": {
+      "checkedFiles": 210,
+      "checksumsSha256": "391d499925cecff769a3e9e8c42ec80107b947b7f4f07c401cb5f96465b25733",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_modem/1.1.0/CHECKSUMS.json",
+      "component_hash": "e48da33fee082dd9d9a97a354a228057e07a14ac108766b40ad84e018205410a",
+      "file": "espressif__esp_modem.zip",
+      "sha256": "b6413e956e148a515d8b7bf40dd560b9cf8a9b59f1177f70081a38ee4c95702d",
+      "url": "https://components-file.espressif.com/components/espressif/esp_modem/1.1.0/espressif__esp_modem-v1.1.0.zip",
+      "version": "1.1.0"
+    },
+    "espressif/esp_rainmaker": {
+      "checkedFiles": 67,
+      "checksumsSha256": "9fed8f1f1ae7a5cdefe981fa75886052e754e417e47e3ad1bfcf2c50b4983adc",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_rainmaker/1.5.0/CHECKSUMS.json",
+      "component_hash": "f89a4759347f3909417fb33059452f36c86befae9d10bda78b5417b7a5d19d11",
+      "file": "espressif__esp_rainmaker.zip",
+      "sha256": "20944ec8e144a141c636a5c791c9c1a9af3b94eef63444a46206c4b36ffe1cd8",
+      "url": "https://components-file.espressif.com/components/espressif/esp_rainmaker/1.5.0/espressif__esp_rainmaker-v1.5.0.zip",
+      "version": "1.5.0"
+    },
+    "espressif/esp_rcp_update": {
+      "checkedFiles": 8,
+      "checksumsSha256": "c3b25585a77edffe04c40f193f81676cdc9b0686617bc3544008332b755816d9",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_rcp_update/1.2.0/CHECKSUMS.json",
+      "component_hash": "c10afbd54a17f27eed880e61262b161656e6d36ad63376c307f9273e99d0abcd",
+      "file": "espressif__esp_rcp_update.zip",
+      "sha256": "b1bb78eb78236369fea2d12e8a602cc6bd19791ccd8cf285e1d179ec0143d55a",
+      "url": "https://components-file.espressif.com/components/espressif/esp_rcp_update/1.2.0/espressif__esp_rcp_update-v1.2.0.zip",
+      "version": "1.2.0"
+    },
+    "espressif/esp_schedule": {
+      "checkedFiles": 9,
+      "checksumsSha256": "2b3cf4066dd44300b7a8ce3491ecfd29a2f75384f8cf97d8b904b3556d408d92",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_schedule/1.2.0/CHECKSUMS.json",
+      "component_hash": "e202a9c688f7f1ab601efb91d682e4bcfaebc508dcceee1a1e0a0d2d1ca75a26",
+      "file": "espressif__esp_schedule.zip",
+      "sha256": "3762fc365de1506a4f8731cd7a315e040b3d4ad7dbf94c6c23a9a7e0ea6bad76",
+      "url": "https://components-file.espressif.com/components/espressif/esp_schedule/1.2.0/espressif__esp_schedule-v1.2.0.zip",
+      "version": "1.2.0"
+    },
+    "espressif/esp_secure_cert_mgr": {
+      "checkedFiles": 59,
+      "checksumsSha256": "25a16cf3d325618f15e338b5caac1209af009d77a6c45a32d3aac4bfcca0d5b9",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/esp_secure_cert_mgr/2.5.0/CHECKSUMS.json",
+      "component_hash": "5d9175b416f751ba6a7cb35bdf092f0af85658ce06c4a592c7c541d8017ebeb9",
+      "file": "espressif__esp_secure_cert_mgr.zip",
+      "sha256": "767527f6a710992e5236c49965a38f5bfc813f7fd6bcce7dc9d738286562e7b9",
+      "url": "https://components-file.espressif.com/components/espressif/esp_secure_cert_mgr/2.5.0/espressif__esp_secure_cert_mgr-v2.5.0.zip",
+      "version": "2.5.0"
+    },
+    "espressif/jsmn": {
+      "checkedFiles": 6,
+      "checksumsSha256": "533779ca7915539da90defef6ef11934b79a4f8ee1ab48f6e5a492c667bce850",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/jsmn/1.1.0/CHECKSUMS.json",
+      "component_hash": "d80350c41bbaa827c98a25b6072df00884e72f54885996fab4a4f0aebce6b6c3",
+      "file": "espressif__jsmn.zip",
+      "sha256": "27c543967b6a2263e65ee8041997dcce650da2a9cedd27c1b81e532deaead306",
+      "url": "https://components-file.espressif.com/components/espressif/jsmn/1.1.0/espressif__jsmn-v1.1.0.zip",
+      "version": "1.1.0"
+    },
+    "espressif/json_generator": {
+      "checkedFiles": 6,
+      "checksumsSha256": "1d0ca757497057ac7535ec29c2ee69520ba4257adb73788754a724a4a1faa747",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/json_generator/1.1.2/CHECKSUMS.json",
+      "component_hash": "45033e1c199b13f1c8c1b544fb7d4e2df6a8e3071ebdcb1b22582b61a7974ff2",
+      "file": "espressif__json_generator.zip",
+      "sha256": "cf283a1ed155c8855eb2db958fbbe199789f5348610d643f138be82785861ee9",
+      "url": "https://components-file.espressif.com/components/espressif/json_generator/1.1.2/espressif__json_generator-v1.1.2.zip",
+      "version": "1.1.2"
+    },
+    "espressif/json_parser": {
+      "checkedFiles": 8,
+      "checksumsSha256": "31ed2c9ffde52a2d7959d83b6fadcb7050fcda10c720902c5e13d6fce2ee440e",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/json_parser/1.0.3/CHECKSUMS.json",
+      "component_hash": "d74b81729ad06ec11ff5eb5b1b0d7df1d00e6027fc11471f4b139c70dcf1b1e4",
+      "file": "espressif__json_parser.zip",
+      "sha256": "dae01a89935b1beb2082d123d4811f91b5c8efde4918c3606b17439c53858c37",
+      "url": "https://components-file.espressif.com/components/espressif/json_parser/1.0.3/espressif__json_parser-v1.0.3.zip",
+      "version": "1.0.3"
+    },
+    "espressif/libsodium": {
+      "checkedFiles": 623,
+      "checksumsSha256": "de64ef6431dc5e770b88bac6577358a658bfcc419bdd11e8f5d7b94892a0d612",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/libsodium/1.0.20~1/CHECKSUMS.json",
+      "component_hash": "f6e982479a2389cb6868e8fb761cf23aba6c355a8090b3e906299807775f58a3",
+      "file": "espressif__libsodium.zip",
+      "sha256": "7ca9c039b9f7fb60e2a88cefe4f75bc8120b7fb9ed0cce05706125bea30384e7",
+      "url": "https://components-file.espressif.com/components/espressif/libsodium/1.0.20~1/espressif__libsodium-v1.0.20_1.zip",
+      "version": "1.0.20~1"
+    },
+    "espressif/mdns": {
+      "checkedFiles": 96,
+      "checksumsSha256": "eb4e022ea5689898ea0150d53c32cf7cf8ddeb675bbf5cb22be1f11cfc053aa3",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/mdns/1.4.0/CHECKSUMS.json",
+      "component_hash": "af6306fe65d637a3683d1cf671508fcedd6b05f9ca029a8815abeab64001fb8d",
+      "file": "espressif__mdns.zip",
+      "sha256": "739a8771ca0def72b197f429dce660e7933c844e5f2f13e80d4b9ebe2bec47bd",
+      "url": "https://components-file.espressif.com/components/espressif/mdns/1.4.0/espressif__mdns-v1.4.0.zip",
+      "version": "1.4.0"
+    },
+    "espressif/network_provisioning": {
+      "checkedFiles": 82,
+      "checksumsSha256": "27369ec937500eb2d97fdbbedfa8c4e54172db9cdff29f581817b492c0d35f78",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/network_provisioning/1.0.2/CHECKSUMS.json",
+      "component_hash": "ef2e10182fd1861e68b821491916327c25416ca7ae70e5a6e43313dbc71fe993",
+      "file": "espressif__network_provisioning.zip",
+      "sha256": "60a0c88f5c5fb10e229344fadf435f35029393b8838ede275c4e8d5fc2668752",
+      "url": "https://components-file.espressif.com/components/espressif/network_provisioning/1.0.2/espressif__network_provisioning-v1.0.2.zip",
+      "version": "1.0.2"
+    },
+    "espressif/qrcode": {
+      "checkedFiles": 9,
+      "checksumsSha256": "7c46430ad3a8c1f49de2fd316c35b10f425171003e400141ae678b38d60ab775",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/qrcode/0.1.0~2/CHECKSUMS.json",
+      "component_hash": "3b493771bc5d6ad30cbf87c25bf784aada8a08c941504355b55d6b75518ed7bc",
+      "file": "espressif__qrcode.zip",
+      "sha256": "e2c63ba6be178c2c6929aaf356709fc4cdbaeb4a8677b14d2e3f14a6623d9079",
+      "url": "https://components-file.espressif.com/components/espressif/qrcode/0.1.0~2/espressif__qrcode-v0.1.0_2.zip",
+      "version": "0.1.0~2"
+    },
+    "espressif/rmaker_common": {
+      "checkedFiles": 24,
+      "checksumsSha256": "2e2eb03f279d3d13bf4756e363582c90ff06ca56824f3f0df5e0900eda27ebf0",
+      "checksumsUrl": "https://components-file.espressif.com/components/espressif/rmaker_common/1.4.6/CHECKSUMS.json",
+      "component_hash": "a3a1df881278d0351fc850b77792fe8a196ddd6dcacbea203d606329cc6a0239",
+      "file": "espressif__rmaker_common.zip",
+      "sha256": "c52a7a2477cbee2561b735bf9814480d1a256837f73e3c3c3ae7af82222279c6",
+      "url": "https://components-file.espressif.com/components/espressif/rmaker_common/1.4.6/espressif__rmaker_common-v1.4.6.zip",
+      "version": "1.4.6"
+    },
+    "idf/DaveGamble/cJSON": {
+      "file": "idf__DaveGamble__cJSON.tar.gz",
+      "path": "components/json/cJSON",
+      "repo": "DaveGamble/cJSON",
+      "sha256": "88be7eb146a320e255212cf1ec77e393846979ce1d2579917c5ae87c2d4ce3dd",
+      "url": "https://codeload.github.com/DaveGamble/cJSON/tar.gz/acc76239bee01d8e9c858ae2cab296704e52d916",
+      "version": "acc76239bee01d8e9c858ae2cab296704e52d916"
+    },
+    "idf/ThrowTheSwitch/CMock": {
+      "file": "idf__ThrowTheSwitch__CMock.tar.gz",
+      "path": "components/cmock/CMock",
+      "repo": "ThrowTheSwitch/CMock",
+      "sha256": "b39e8cb357d44630e80800990d731108ffc517ca01632a08d7cc9e3fcd5408f3",
+      "url": "https://codeload.github.com/ThrowTheSwitch/CMock/tar.gz/eeecc49ce8af123cf8ad40efdb9673e37b56230f",
+      "version": "eeecc49ce8af123cf8ad40efdb9673e37b56230f"
+    },
+    "idf/ThrowTheSwitch/Unity": {
+      "file": "idf__ThrowTheSwitch__Unity.tar.gz",
+      "path": "components/unity/unity",
+      "repo": "ThrowTheSwitch/Unity",
+      "sha256": "44f40da8bdcb577885845bb4e149bc6981d40a8b5b53bf987ed39f16068a3cb8",
+      "url": "https://codeload.github.com/ThrowTheSwitch/Unity/tar.gz/7d2bf62b7e6afaf38153041a9d53c21aeeca9a25",
+      "version": "7d2bf62b7e6afaf38153041a9d53c21aeeca9a25"
+    },
+    "idf/espressif/esp-coex-lib": {
+      "file": "idf__espressif__esp-coex-lib.tar.gz",
+      "path": "components/esp_coex/lib",
+      "repo": "espressif/esp-coex-lib",
+      "sha256": "ead2746e02e62a6e33af644534d9bb6f393099c0b84821c740f7ccf72783cafc",
+      "url": "https://codeload.github.com/espressif/esp-coex-lib/tar.gz/d17141ba292d6a4b7434c5080cb0b0e7ce170fc8",
+      "version": "d17141ba292d6a4b7434c5080cb0b0e7ce170fc8"
+    },
+    "idf/espressif/esp-lwip": {
+      "file": "idf__espressif__esp-lwip.tar.gz",
+      "path": "components/lwip/lwip",
+      "repo": "espressif/esp-lwip",
+      "sha256": "43c430880d2e2593d2a1485f96ecd12b7ed9ad618b83d82e05b0a580abc7eaf1",
+      "url": "https://codeload.github.com/espressif/esp-lwip/tar.gz/bced058f737eaabea1aa193f3c365ee78ff555f3",
+      "version": "bced058f737eaabea1aa193f3c365ee78ff555f3"
+    },
+    "idf/espressif/esp-mqtt": {
+      "file": "idf__espressif__esp-mqtt.tar.gz",
+      "path": "components/mqtt/esp-mqtt",
+      "repo": "espressif/esp-mqtt",
+      "sha256": "c4fb12bdac8cb321c5dd5511f76d3575d683f002efdd2350030f2016f1743931",
+      "url": "https://codeload.github.com/espressif/esp-mqtt/tar.gz/cac1552e62b0474c162547b7cce345d7cd1aecfe",
+      "version": "cac1552e62b0474c162547b7cce345d7cd1aecfe"
+    },
+    "idf/espressif/esp-nimble": {
+      "file": "idf__espressif__esp-nimble.tar.gz",
+      "path": "components/bt/host/nimble/nimble",
+      "repo": "espressif/esp-nimble",
+      "sha256": "0084841acb56af5be836efa4bad8aced84c3a772da9a7aff7f93dcb270d416e6",
+      "url": "https://codeload.github.com/espressif/esp-nimble/tar.gz/8b3951670c8f7a69874f64a85562b872c25ba02e",
+      "version": "8b3951670c8f7a69874f64a85562b872c25ba02e"
+    },
+    "idf/espressif/esp-phy-lib": {
+      "file": "idf__espressif__esp-phy-lib.tar.gz",
+      "path": "components/esp_phy/lib",
+      "repo": "espressif/esp-phy-lib",
+      "sha256": "1704657ff8e41bfba6067586080b84f589ecb816b1b2394d0a072b4c6c4db787",
+      "url": "https://codeload.github.com/espressif/esp-phy-lib/tar.gz/8608fcf54d51e81f2e74ebf335fa33f61953f7c8",
+      "version": "8608fcf54d51e81f2e74ebf335fa33f61953f7c8"
+    },
+    "idf/espressif/esp-thread-lib": {
+      "file": "idf__espressif__esp-thread-lib.tar.gz",
+      "path": "components/openthread/lib",
+      "repo": "espressif/esp-thread-lib",
+      "sha256": "6e4f3bd94ee788bab6b6e11043cee236fd853165ee136c6a22281523034d0bac",
+      "url": "https://codeload.github.com/espressif/esp-thread-lib/tar.gz/203c78501e9a6ea9ca3a929e6f9b6b9691ef16ee",
+      "version": "203c78501e9a6ea9ca3a929e6f9b6b9691ef16ee"
+    },
+    "idf/espressif/esp32-bt-lib": {
+      "file": "idf__espressif__esp32-bt-lib.tar.gz",
+      "path": "components/bt/controller/lib_esp32",
+      "repo": "espressif/esp32-bt-lib",
+      "sha256": "b0cd7821e764a2cf0dffe35e91e11dc9f5c9d12b94f7c25633a8863336d6b2b9",
+      "url": "https://codeload.github.com/espressif/esp32-bt-lib/tar.gz/8112ca2c575c6feb32d755623f097f1b66759490",
+      "version": "8112ca2c575c6feb32d755623f097f1b66759490"
+    },
+    "idf/espressif/esp32-wifi-lib": {
+      "file": "idf__espressif__esp32-wifi-lib.tar.gz",
+      "path": "components/esp_wifi/lib",
+      "repo": "espressif/esp32-wifi-lib",
+      "sha256": "18a764a25cba3fcacffa9ed64fc5dfd48ee7bdd00bf55f67643b0d8e3848114d",
+      "url": "https://codeload.github.com/espressif/esp32-wifi-lib/tar.gz/053b6d2bb60aed38ab8c3d18da63d07ef00241eb",
+      "version": "053b6d2bb60aed38ab8c3d18da63d07ef00241eb"
+    },
+    "idf/espressif/esp32c2-bt-lib": {
+      "file": "idf__espressif__esp32c2-bt-lib.tar.gz",
+      "path": "components/bt/controller/lib_esp32c2/esp32c2-bt-lib",
+      "repo": "espressif/esp32c2-bt-lib",
+      "sha256": "6fea8757e6dc875a67908459af8784397e5ecbe03072b57188c6a510b8fc0ab9",
+      "url": "https://codeload.github.com/espressif/esp32c2-bt-lib/tar.gz/e5c7ef0bf701d02c2203e26081fdd348d45935e5",
+      "version": "e5c7ef0bf701d02c2203e26081fdd348d45935e5"
+    },
+    "idf/espressif/esp32c3-bt-lib": {
+      "file": "idf__espressif__esp32c3-bt-lib.tar.gz",
+      "path": "components/bt/controller/lib_esp32c3_family",
+      "repo": "espressif/esp32c3-bt-lib",
+      "sha256": "d8e05b9018acda4b25c6652fc7326d369a1c7fa501ccbacd31c80b013a49e5aa",
+      "url": "https://codeload.github.com/espressif/esp32c3-bt-lib/tar.gz/061e70c319576bf28b5695f5478dbe01ad18b18d",
+      "version": "061e70c319576bf28b5695f5478dbe01ad18b18d"
+    },
+    "idf/espressif/esp32c6-bt-lib": {
+      "file": "idf__espressif__esp32c6-bt-lib.tar.gz",
+      "path": "components/bt/controller/lib_esp32c6/esp32c6-bt-lib",
+      "repo": "espressif/esp32c6-bt-lib",
+      "sha256": "6f056f13d31bf3fe55f7bd2c83ba11a6f86e5139d1298e21014add2c5c49076f",
+      "url": "https://codeload.github.com/espressif/esp32c6-bt-lib/tar.gz/3f15aa1d602aedf510dd9c686b3f7e5ea8a44002",
+      "version": "3f15aa1d602aedf510dd9c686b3f7e5ea8a44002"
+    },
+    "idf/espressif/esp32h2-bt-lib": {
+      "file": "idf__espressif__esp32h2-bt-lib.tar.gz",
+      "path": "components/bt/controller/lib_esp32h2/esp32h2-bt-lib",
+      "repo": "espressif/esp32h2-bt-lib",
+      "sha256": "1ed8c7936a4084fbc6db80d662d10b2a9afb2afecca8c554d21695e710be9d12",
+      "url": "https://codeload.github.com/espressif/esp32h2-bt-lib/tar.gz/50f567fff506f63b4d06ebea80d0405fe9e39568",
+      "version": "50f567fff506f63b4d06ebea80d0405fe9e39568"
+    },
+    "idf/espressif/mbedtls": {
+      "file": "idf__espressif__mbedtls.tar.gz",
+      "path": "components/mbedtls/mbedtls",
+      "repo": "espressif/mbedtls",
+      "sha256": "8f3781ba0d5e4e6233c05f83bcf32b518ef59500102097efc6c4d381622a5764",
+      "url": "https://codeload.github.com/espressif/mbedtls/tar.gz/f635fed59269b1ae14d1a1c50403cd63f78ac094",
+      "version": "f635fed59269b1ae14d1a1c50403cd63f78ac094"
+    },
+    "idf/espressif/openthread": {
+      "file": "idf__espressif__openthread.tar.gz",
+      "path": "components/openthread/openthread",
+      "repo": "espressif/openthread",
+      "sha256": "a73675404a02e8f406a8fe2d4b34356dc3fc1c7fe1737298cea980c6b6a9109b",
+      "url": "https://codeload.github.com/espressif/openthread/tar.gz/f32c18bc0840f400182456e58ae3900fc2fb4af7",
+      "version": "f32c18bc0840f400182456e58ae3900fc2fb4af7"
+    },
+    "idf/espressif/tlsf": {
+      "file": "idf__espressif__tlsf.tar.gz",
+      "path": "components/heap/tlsf",
+      "repo": "espressif/tlsf",
+      "sha256": "0fe219990f5c9c2262d4e96bcef4ca8f635add79e42cd5034013a797cc5d18c3",
+      "url": "https://codeload.github.com/espressif/tlsf/tar.gz/d2e28f872472ffc6a704faae65ddee1f24e2dfba",
+      "version": "d2e28f872472ffc6a704faae65ddee1f24e2dfba"
+    },
+    "idf/kmackay/micro-ecc": {
+      "file": "idf__kmackay__micro-ecc.tar.gz",
+      "path": "components/bootloader/subproject/components/micro-ecc/micro-ecc",
+      "repo": "kmackay/micro-ecc",
+      "sha256": "e3f5830c8a1c25d5db4d514b703616cc9384ebff7169b3503080ef97213b3d9c",
+      "url": "https://codeload.github.com/kmackay/micro-ecc/tar.gz/24c60e243580c7868f4334a1ba3123481fe1aa48",
+      "version": "24c60e243580c7868f4334a1ba3123481fe1aa48"
+    },
+    "idf/pellepl/spiffs": {
+      "file": "idf__pellepl__spiffs.tar.gz",
+      "path": "components/spiffs/spiffs",
+      "repo": "pellepl/spiffs",
+      "sha256": "ad2f6bd71024d8aa917b860fc0e1e242c10984219ed3460be09a375803a72517",
+      "url": "https://codeload.github.com/pellepl/spiffs/tar.gz/0dbb3f71c5f6fae3747a9d935372773762baf852",
+      "version": "0dbb3f71c5f6fae3747a9d935372773762baf852"
+    },
+    "idf/protobuf-c/protobuf-c": {
+      "file": "idf__protobuf-c__protobuf-c.tar.gz",
+      "path": "components/protobuf-c/protobuf-c",
+      "repo": "protobuf-c/protobuf-c",
+      "sha256": "6f41b467d7b7242bb201f6466ba433f6eab943e2b6fc53bb753340632c9e45e2",
+      "url": "https://codeload.github.com/protobuf-c/protobuf-c/tar.gz/abc67a11c6db271bedbb9f58be85d6f4e2ea8389",
+      "version": "abc67a11c6db271bedbb9f58be85d6f4e2ea8389"
+    },
+    "joltwallet/littlefs": {
+      "checkedFiles": 108,
+      "checksumsSha256": "0d8460c1ef86fa4be08ab70fc886d23ced6380e5e3b9bc59ed964adddf27cd2b",
+      "checksumsUrl": "https://components-file.espressif.com/components/joltwallet/littlefs/1.14.8/CHECKSUMS.json",
+      "component_hash": "362f1f5beb5087b0c60169aff82676d2d0ffc991ead975212b0cba95959181c5",
+      "file": "joltwallet__littlefs.zip",
+      "sha256": "1ce2ec729c890d7ebbb7beb8b1d27a0be153731aab076fd39f3415d573f9b44f",
+      "url": "https://components-file.espressif.com/components/joltwallet/littlefs/1.14.8/joltwallet__littlefs-v1.14.8.zip",
+      "version": "1.14.8"
+    }
+  },
+  "ndk": {
+    "NOTICE": "a3c12eee897f63991da71464b690433a15d0d74a508ce0e275436279bdcaff58",
+    "NOTICE.toolchain": "6b8633011d874b75629180e60de13ebfd546a10e56dc7d0380a35f6609f30617",
+    "source.properties": "e73b7dc557cea2da9212c09ee1795434957d62e63b7550eef69fd1887a355d94"
+  },
+  "prefix": "8026c6322c8e0f626b8a3db3a0afcdcafc7d12fc5d2eaaa9c5e87042dd3feac9",
+  "termux": {
+    "gdbm": {
+      "cache/gdbm-1.26.tar.gz": "6a24504a14de4a744103dcb936be976df6fbe88ccff26065e54c1c47946f4a5e"
+    },
+    "libandroid-support": {
+      "cache/v29.tar.gz": "8f74ce0f9cf70ec29f548696c248cac0ba560a2d8916a0fe1cf9316d5f167a80",
+      "cache/v4.tar.gz": "08489e00f797ffb3b71f9c1894c83e5ebe12c90a2ee0e1f9dc7c6eb29a2ff1a8"
+    },
+    "libbz2": {
+      "cache/bzip2-1.0.8.tar.xz": "47fd74b2ff83effad0ddf62074e6fad1f6b4a77a96e121ab421c20a216371a1f"
+    },
+    "libexpat": {
+      "cache/expat-2.9.0.tar.bz2": "775e8a68f81a748a401dc3168318d4a39484eb4f954726f21517c8f42c0ba984"
+    },
+    "libffi": {
+      "cache/libffi-3.8.0.tar.gz": "7da3e2d9a171eb0a038f592ecad3ff2bb2550f3496d87b3b29ad0cf4430c0db4"
+    },
+    "libiconv": {
+      "cache/libiconv-1.19.tar.gz": "88dd96a8c0464eca144fc791ae60cd31cd8ee78321e67397e25fc095c4a19aa6"
+    },
+    "liblzma": {
+      "cache/xz-5.8.4.tar.xz": "4ce24038fd4221e0d13bc1a2de7a4db56e90b92b3bf75321f6c14be73f65de4b"
+    },
+    "libsqlite": {
+      "cache/sqlite-src-3540100.zip": "387e7f6cad4797b17848c07d453dc6606917bb356a6cfe5a3abafd38c240c71b"
+    },
+    "ncurses": {
+      "cache/1.28.0.tar.gz": "4296be402b5684d049534598e69db92b918f92beac9dab76b585207045f0b037",
+      "cache/5f58399b2de47ed14bdfe3a0cb149293b27893d5.tar.gz": "28cd102efe6a2610e830cc79cf270da6ff0427b2022900a9a36d2761522f9576",
+      "cache/kitty-0.49.2.tar.xz": "aee888a42f6086f9cc5ee009c73f8191d2a3ea119dcaf737fdb37d7f176a54fc",
+      "cache/rxvt-unicode-9.31.tar.bz2": "aaa13fcbc149fe0f3f391f933279580f74a96fd312d6ed06b8ff03c2d46672e8",
+      "cache/v0.17.0.tar.gz": "38d6527d346cda5c6049332a1f3338a89ea66cd7981b54d4c3ce801b392496f8"
+    },
+    "openssl": {
+      "cache/openssl-3.6.5.tar.gz": "a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98"
+    },
+    "python": {
+      "cache/Python-3.14.6.tar.xz": "143b1dddefaec3bd2e21e3b839b34a2b7fb9842272883c576420d605e9f30c63",
+      "cache/python3-defaults-f358ab52bf2932ad55b1a72a29c9762169e6ac47.tar.gz": "3b7a76c144d39f5c4a2c7789fd4beb3266980c2e667ad36167e1e7a357c684b0"
+    },
+    "readline": {
+      "cache/readline-8.3.tar.gz": "fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc",
+      "cache/readline_patch_001.patch": "21f0a03106dbe697337cd25c70eb0edbaa2bdb6d595b45f83285cdd35bac84de",
+      "cache/readline_patch_002.patch": "e27364396ba9f6debf7cbaaf1a669e2b2854241ae07f7eca74ca8a8ba0c97472",
+      "cache/readline_patch_003.patch": "72dee13601ce38f6746eb15239999a7c56f8e1ff5eb1ec8153a1f213e4acdb29",
+      "cache/readline_patch_004.patch": "1f189c4566aa35950964647b9ec3be1a821e42b86048129c63eb7f9d4d2f5a74",
+      "cache/readline_patch_005.patch": "5481adbe161c9f6ba972c74db9e18c7aa351d3df3035cc4a673a1aa06247d1c6",
+      "cache/readline_patch_006.patch": "4ebd261a608287796e171af0ea9af5a1e3122e46672accda2484b6698c47c1a4"
+    },
+    "zlib": {
+      "cache/zlib-1.3.2.tar.xz": "d7a0654783a4da529d1bb793b7ad9c3318020af77667bcae35f95d0e42a792f3"
+    },
+    "zstd": {
+      "cache/v1.5.7.tar.gz": "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3"
+    }
+  },
+  "upstream": {
+    "Python-3.14.8.tar.xz": {
+      "sha256": "c2215904f02b175596dc49351585104f4bc20341e1c47378b26a2c274360ce73",
+      "url": "https://www.python.org/ftp/python/3.14.8/Python-3.14.8.tar.xz"
+    },
+    "arduino-sdk.tar.gz": {
+      "revision": "1833eeb1b18d6aa3b27ff9dca71740ed0b22e6dc",
+      "sha256": "4b6f6fb01ac776f36531f49bcd75bde269c9f46a0315e46ff2035d15afc72903",
+      "url": "https://codeload.github.com/espressif/arduino-esp32/tar.gz/1833eeb1b18d6aa3b27ff9dca71740ed0b22e6dc"
+    },
+    "crosstool.tar.gz": {
+      "revision": "e7aaa146ea0247b24cf94cfea9c3b05a49aaa8c7",
+      "sha256": "f6d817d5074d345b073096b545487f36eabe83364cffacbc6eaa14d1aaadb300",
+      "url": "https://codeload.github.com/espressif/crosstool-NG/tar.gz/e7aaa146ea0247b24cf94cfea9c3b05a49aaa8c7"
+    },
+    "esp-idf.tar.gz": {
+      "revision": "632e0c2a9fc7c754db4135dabb67f7fc6aa9fb87",
+      "sha256": "9fe96c2d0f69b583923e666b3485e5f464e1e8bc9b64719a27cea4b43592999a",
+      "url": "https://codeload.github.com/espressif/esp-idf/tar.gz/632e0c2a9fc7c754db4135dabb67f7fc6aa9fb87"
+    },
+    "lib-builder.tar.gz": {
+      "revision": "769c1681dd1393c0e386b42f287c78988ba28c40",
+      "sha256": "f44b1af4d05a99f2669a802b8af7ab022849bbe38a6f5a91f8ed022ddb6992d7",
+      "url": "https://codeload.github.com/espressif/esp32-arduino-lib-builder/tar.gz/769c1681dd1393c0e386b42f287c78988ba28c40"
+    },
+    "libedit-20260512-3.1.tar.gz": {
+      "sha256": "432d5e7ea8b0116dd39f2eca7bc11d0eed77faa6b77ea526ace89907c23ea4a0",
+      "url": "https://thrysoee.dk/editline/libedit-20260512-3.1.tar.gz"
+    },
+    "libxml2-2.15.4.tar.xz": {
+      "sha256": "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821",
+      "url": "https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz"
+    },
+    "llvm-project-21.1.8.src.tar.xz": {
+      "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142",
+      "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz"
+    },
+    "newlib.tar.gz": {
+      "revision": "ff0b7d937917fd4847d9eb1a12d709a1cb651938",
+      "sha256": "adc5b39c5062da18930293cf26dd5945119f78fabf7706899441ee083ab7f348",
+      "url": "https://codeload.github.com/espressif/newlib-esp32/tar.gz/ff0b7d937917fd4847d9eb1a12d709a1cb651938"
+    },
+    "termux-cpp.tar.gz": {
+      "revision": "c66db1167dc68df6fe8d966d0b2e5a2cc15b4592",
+      "sha256": "3c83d2802164788294b5f727c7f23544fc9cebd2c30079ab2a9f9cfaac8c76eb",
+      "url": "https://codeload.github.com/termux/termux-packages/tar.gz/c66db1167dc68df6fe8d966d0b2e5a2cc15b4592"
+    },
+    "termux-python.tar.gz": {
+      "revision": "6be420e7536d1e228f3ffee2eb74ca2736a73fc1",
+      "sha256": "2881627e9a8423fd3b60424a1b4b9bbb4fb6eb09cc6d4106e6cd5dad8700fccb",
+      "url": "https://codeload.github.com/termux/termux-packages/tar.gz/6be420e7536d1e228f3ffee2eb74ca2736a73fc1"
+    },
+    "tinyusb.tar.gz": {
+      "revision": "8b1e40c3e2447de5b4a86bbcdcc0344946a4793d",
+      "sha256": "5f26eec8d908a42e1e842c306e1a8501d3993ee49539961549446f2fa01d83b9",
+      "url": "https://codeload.github.com/hathach/tinyusb/tar.gz/8b1e40c3e2447de5b4a86bbcdcc0344946a4793d"
+    }
+  }
+}

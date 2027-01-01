@@ -1,4 +1,4 @@
-param([string]$Serial='emulator-5580',[string]$ReportName='esp32-m23-bench')
+param([string]$Serial='emulator-5580',[string]$ReportName='esp32-m23-bench',[switch]$LayoutOnly)
 $ErrorActionPreference='Stop'
 if($Serial -notmatch '^emulator-[0-9]+$'){throw 'M2 IPC fixture tests are restricted to an emulator.'}
 $taskRoot=Split-Path -Parent $PSScriptRoot
@@ -27,6 +27,11 @@ Adb @('shell','wm','size','750x1334')
 Adb @('shell','settings','put','system','font_scale','1.0')
 foreach($key in @('window_animation_scale','transition_animation_scale','animator_duration_scale')){Adb @('shell','settings','put','global',$key,'0')}
 $runner='com.example.pocketandroidide.test/com.example.pocketpythonide.EmbeddedSmoke'
+if(!$LayoutOnly){
+$result=Adb @('shell','am','instrument','-w','-e','recoveryTest','true',$runner)
+$result | Set-Content -Encoding utf8 (Join-Path $report 'm24-recovery.txt')
+$result
+if(($result -join "`n") -notmatch 'M24 recovery: [0-9]+ checks passed'){throw 'M24 recovery tests failed'}
 $result=Adb @('shell','am','instrument','-w','-e','serialTest','true',$runner)
 $result | Set-Content -Encoding utf8 (Join-Path $report 'serial-switch.txt')
 $result
@@ -55,11 +60,14 @@ $result=Adb @('shell','am','instrument','-w','-e','boardTest','true',$runner)
 $result | Set-Content -Encoding utf8 (Join-Path $report 'board-libraries.txt')
 $result
 if(($result -join "`n") -notmatch 'checks passed'){throw 'M18 built-in library tests failed'}
+}
 $cases=@(
     @{Name='layout-portrait-dark';Size='750x1334';Font='1.0';Theme='dark'},
     @{Name='layout-portrait-large-light';Size='750x1334';Font='2.0';Theme='light'},
     @{Name='layout-landscape-light';Size='1334x750';Font='1.0';Theme='light'},
-    @{Name='layout-landscape-large-dark';Size='1334x750';Font='2.0';Theme='dark'}
+    @{Name='layout-landscape-large-dark';Size='1334x750';Font='2.0';Theme='dark'},
+    @{Name='layout-tablet-light';Size='2000x1280';Font='1.0';Theme='light'},
+    @{Name='layout-tablet-large-dark';Size='2160x1440';Font='2.0';Theme='dark'}
 )
 try{
     foreach($case in $cases){
@@ -80,6 +88,11 @@ try{
         $plotPng=Join-Path $report ($case.Name+'-plot.png')
         python -c "import subprocess,sys; f=open(sys.argv[3],'wb'); subprocess.run([sys.argv[1],'-s',sys.argv[2],'exec-out','run-as','com.example.pocketandroidide','cat','files/m8-plot.png'],stdout=f,check=True); f.close()" $adb $Serial $plotPng
         if($LASTEXITCODE -ne 0){throw 'Cannot capture plot evidence'}
+        foreach($screen in @('workspace','firmware')){
+            $target=Join-Path $report ($case.Name+'-'+$screen+'.png')
+            python -c "import subprocess,sys; f=open(sys.argv[3],'wb'); subprocess.run([sys.argv[1],'-s',sys.argv[2],'exec-out','run-as','com.example.pocketandroidide','cat','files/m25-'+sys.argv[4]+'.png'],stdout=f,check=True); f.close()" $adb $Serial $target $screen
+            if($LASTEXITCODE -ne 0){throw "Cannot capture $screen evidence"}
+        }
     }
 }finally{
     Adb @('shell','settings','put','system','font_scale','1.0')

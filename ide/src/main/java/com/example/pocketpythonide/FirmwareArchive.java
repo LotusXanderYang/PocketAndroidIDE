@@ -83,6 +83,7 @@ final class FirmwareArchive {
             }
             if(found.size()>=LIMIT) throw new IOException("已达 "+LIMIT+" 份存档上限，请先导出并删除不需要的存档");
             String name=unique(raw,null,found);
+            PrivateFile.checkSpace(PrivateFile.usable(root.toFile()),image.length());
             Path temp=Files.createTempFile(root,"writing-",".tmp");
             try {
                 try(FileOutputStream out=new FileOutputStream(temp.toFile())) {

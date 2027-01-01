@@ -11,6 +11,9 @@ $sourceRoot = Join-Path $taskRoot 'esp32-core/src/main/java/org/pocketide/esp32'
 $workbenchRoot = Join-Path $taskRoot 'workbench/src/main/java/com/example/pocketpythonide'
 $ideRoot = Join-Path $taskRoot 'ide/src/main/java/com/example/pocketpythonide'
 & (Join-Path $taskJdk 'javac.exe') -encoding UTF-8 -d $taskOutput `
+    (Join-Path $workbenchRoot 'PrivateFile.java') (Join-Path $workbenchRoot 'BuildHistory.java') (Join-Path $workbenchRoot 'CrashSummary.java') `
+    (Join-Path $taskRoot 'esp32-probe/tests/WorkbenchStorageTest.java') `
+    (Join-Path $ideRoot 'SerialDisplayQueue.java') `
     (Join-Path $workbenchRoot 'PythonCompletions.java') (Join-Path $workbenchRoot 'CompletionCatalog.java') `
     (Join-Path $workbenchRoot 'CppCompletions.java') (Join-Path $ideRoot 'ArduinoSymbols.java') `
     (Join-Path $taskRoot 'esp32-probe/tests/ArduinoSymbolsTest.java') `
@@ -24,6 +27,7 @@ $ideRoot = Join-Path $taskRoot 'ide/src/main/java/com/example/pocketpythonide'
     (Join-Path $sourceRoot 'SerialTransport.java') (Join-Path $sourceRoot 'MergedFirmware.java') `
     (Join-Path $sourceRoot 'SerialMonitor.java') (Join-Path $taskRoot 'esp32-probe/tests/SerialMonitorTest.java') `
     (Join-Path $sourceRoot 'SerialLog.java') `
+    (Join-Path $taskRoot 'esp32-probe/tests/SerialEnduranceTest.java') `
     (Join-Path $sourceRoot 'PlotViewport.java') `
     (Join-Path $sourceRoot 'SerialPlot.java') (Join-Path $taskRoot 'esp32-probe/tests/SerialPlotTest.java') `
     (Join-Path $taskRoot 'ide/src/main/java/com/example/pocketpythonide/UsbFlow.java') (Join-Path $taskRoot 'esp32-probe/tests/UsbFlowTest.java') `
@@ -37,6 +41,8 @@ $ideRoot = Join-Path $taskRoot 'ide/src/main/java/com/example/pocketpythonide'
     (Join-Path $taskRoot 'esp32-probe/tests/SketchSourceTest.java') (Join-Path $taskRoot 'esp32-probe/tests/PrepareSketch.java') `
     (Join-Path $taskRoot 'esp32-probe/tests/VerifyDiagnostic.java')
 if ($LASTEXITCODE -ne 0) { throw 'ESP32 M0 javac failed' }
+& (Join-Path $taskJdk 'java.exe') -cp $taskOutput com.example.pocketpythonide.WorkbenchStorageTest
+if ($LASTEXITCODE -ne 0) { throw 'Workbench storage tests failed' }
 & (Join-Path $taskJdk 'java.exe') -cp $taskOutput com.example.pocketpythonide.ArduinoDependenciesTest
 if ($LASTEXITCODE -ne 0) { throw 'Arduino dependency test failed' }
 & (Join-Path $taskJdk 'java.exe') -cp $taskOutput com.example.pocketpythonide.ArduinoSymbolsTest (Join-Path $taskRoot 'packaging/esp32-android/standard-assets/esp32-libraries')

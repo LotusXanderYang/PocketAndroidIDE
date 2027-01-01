@@ -17,10 +17,11 @@ public final class IdeActivity extends WorkbenchActivity {
     private DebugPanel debugPanel;
     private EmbeddedPanel embeddedPanel;
     private final ArduinoProjectActions projectActions = new ArduinoProjectActions(this);
+    private final BackupActions backups = new BackupActions(this);
     private final ArduinoEditorIndex arduinoIndex=new ArduinoEditorIndex();
     private Thread packValidationThread;
     private volatile boolean validationStopped;
-    private PackRegistry.Descriptor embeddedPack() {
+    PackRegistry.Descriptor embeddedPack() {
         PackRegistry.Descriptor pack=registry().enabled();
         return EmbeddedProfile.declared(pack)&&registry().verified(org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY)?pack:null;
     }
@@ -75,6 +76,7 @@ public final class IdeActivity extends WorkbenchActivity {
         });
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
+        if(backups.result(request,result,data))return;
         if(embeddedPanel!=null&&embeddedPanel.plotExport.result(request,result,data))return;
         if(!projectActions.result(request,result,data))super.onActivityResult(request,result,data);
     }
@@ -135,14 +137,17 @@ public final class IdeActivity extends WorkbenchActivity {
     }
     void openCopy(WorkspaceFiles copy,String path){
         arduinoIndex.invalidate();
-        getPreferences(0).edit().putBoolean("arduino_project:"+copy.treeUri(),true).apply();
+        getPreferences(0).edit().putBoolean("arduino_project:"+copy.treeUri(),true)
+                .putLong("arduino_recent:"+copy.name(),System.currentTimeMillis()).apply();
         activateFolder(copy,path);
         refreshCapabilityStatus();
     }
     private void chooseCopy(){
         File[] files=WorkspaceFiles.copies(this).listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
         if(files==null||files.length==0){Toast.makeText(this,"暂无工程副本",Toast.LENGTH_SHORT).show();return;}
-        java.util.Arrays.sort(files,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+        android.content.SharedPreferences recent=getPreferences(0);
+        java.util.Arrays.sort(files,java.util.Comparator.comparingLong((File f)->
+                recent.getLong("arduino_recent:"+f.getName(),f.lastModified())).reversed());
         String[] names=new String[files.length];
         for(int k=0;k<files.length;k++)names[k]=files[k].getName();
         new AlertDialog.Builder(this).setTitle("打开 IDE 工程副本").setItems(names,(d,k)->{
@@ -161,6 +166,8 @@ public final class IdeActivity extends WorkbenchActivity {
     }
     @Override protected java.util.concurrent.Callable<String> prepareProjectBuild(String name, String source,
             WorkspaceFiles folder, File internal){
+        PackRegistry.Descriptor pack=embeddedPack();
+        if(pack==null)return null;
         java.util.concurrent.Callable<SketchProject> workspace;
         if(projectMode())workspace=new ArduinoWorkspace(folder,internal);
         else if(supportsIno() && SketchProject.isIno(name)){
@@ -169,12 +176,13 @@ public final class IdeActivity extends WorkbenchActivity {
                 single.add(name,source);
                 return single.build();
             };
-        }else return null;
-        PackRegistry.Descriptor pack=embeddedPack();
+        }else workspace=null; // A single C++ draft requires no workspace mirror.
+        EmbeddedPanel panel=embeddedPanel;
         String key=currentWorkspaceKey()+"/"+name;
         return ()->{
+            if(panel==null)throw new IllegalStateException("设备工作区尚未就绪");
             runOnUiThread(this::showCompilerOutput);
-            return embeddedPanel.compile(pack,source,workspace,name,key).toString();
+            return panel.compile(pack,source,workspace,name,key).toString();
         };
     }
     @Override protected String buildDiagnostic(){
@@ -188,7 +196,8 @@ public final class IdeActivity extends WorkbenchActivity {
     }
     private EmbeddedPanel embedded(){
         if(embeddedPanel==null)embeddedPanel=new EmbeddedPanel(this,workspaceTextColor(),this::appendExternalOutput,
-                this::setEmbeddedBusy,this::openBuildError,this::refreshBuildDiagnostic,this::editorTaskActive,this::embeddedPack);
+                this::setEmbeddedBusy,this::openBuildError,this::refreshBuildDiagnostic,this::editorTaskActive,
+                this::embeddedPack,this::updateDeviceStatus);
         return embeddedPanel;
     }
     @Override protected View createDevicePanel(){
@@ -206,7 +215,54 @@ public final class IdeActivity extends WorkbenchActivity {
     @Override protected void onEditorContentChanged(String path,String key,String source){
         if(embeddedPanel!=null)embeddedPanel.document(key+"/"+path,source);
     }
-    @Override protected void uploadFirmware(){if(embeddedPanel!=null){showDevicePanel();embeddedPanel.flash();}}
+    @Override protected void openFirmwareTools(){if(embeddedWorkspace())projectActions.firmware(embedded());}
+    @Override protected void addProjectActions(WorkbenchSheet sheet){
+        if(!EmbeddedProfile.projects(embeddedPack()))return;
+        boolean idle=!editorTaskActive()&&!embedded().active();
+        WorkspaceFiles tree=currentFolderTree();
+        if(tree!=null&&tree.isLocal()){
+            if(projectMode()&&EmbeddedProfile.options(embeddedPack()))
+                sheet.action("工程设置",tree.name(),idle,()->projectActions.openOptions(tree));
+            sheet.action("导出工程 ZIP","保存一份可分享的工程",idle,projectActions::exportProject);
+        }else if(tree!=null&&projectMode()&&SketchProject.accepts(currentFilename())){
+            sheet.action("保存为 IDE 工程副本","在本机编辑独立副本",idle,()->offerCopy(null));
+        }
+        sheet.section("切换工程");
+        sheet.action("打开 IDE 工程副本","最近打开的工程排在前面",idle,this::chooseCopy);
+        if(EmbeddedProfile.options(embeddedPack()))
+            sheet.action("新建 Arduino 工程","选择示例或空白模板",idle,projectActions::createProject);
+        sheet.action("导入工程 ZIP","解压到新的 IDE 副本",idle,projectActions::importProject);
+    }
+    void reloadRestoredDraft(java.util.Set<String> names){
+        if(currentFolderTree()!=null||!names.contains(currentFilename()))return;
+        arduinoIndex.invalidate();
+        if(embeddedPanel!=null)embeddedPanel.invalidateBuild();
+        refreshWorkspaceFile(currentFilename());
+    }
+    boolean migrationIdle(){
+        return !editorTaskActive()&&!debugSessionActive()&&(embeddedPanel==null||!embeddedPanel.active())
+                &&(packValidationThread==null||!packValidationThread.isAlive());
+    }
+    @Override protected void addBackupSettings(WorkbenchSheet sheet){
+        boolean idle=migrationIdle();
+        sheet.action("备份与迁移",idle?"导出、校验和恢复本机数据":"请先停止编译、调试或串口监视",idle,backups::show);
+    }
+    @Override protected void addDeviceSettings(WorkbenchSheet sheet){
+        EmbeddedPanel panel=embedded();
+        boolean idle=!panel.active()&&!editorTaskActive();
+        WorkspaceFiles tree=currentFolderTree();
+        sheet.section("Arduino ESP32-S3");
+        if(tree!=null&&tree.isLocal()&&projectMode()&&EmbeddedProfile.options(embeddedPack()))
+            sheet.action("工程设置",tree.name(),idle,()->projectActions.openOptions(tree));
+        sheet.action("串口设置",panel.serialSummary(),idle||panel.monitoring(),panel::showSerialSettings);
+        sheet.action("编译与固件","增量缓存、固件导入导出与存档",idle,()->projectActions.tools(embeddedPack(),panel));
+        sheet.action("设备信息与连接说明",panel.connectionStatus(),true,panel::showInfo);
+    }
+    @Override protected void uploadFirmware(){
+        if(embeddedPanel==null)return;
+        if(!embeddedPanel.hasFirmware()&&!embeddedPanel.active()){openFirmwareTools();return;}
+        showDevicePanel();embeddedPanel.flash();
+    }
     @Override protected void openDeviceTools(View anchor){showDevicePanel();if(embeddedPanel!=null)embeddedPanel.showActions(anchor,this::buildAndUpload);}
     @Override protected void buildAndUpload(){
         EmbeddedPanel panel=embeddedPanel;
@@ -340,6 +396,7 @@ public final class IdeActivity extends WorkbenchActivity {
         debugPanel.start(root, entry, workspaceKey, temporaryMirror);
     }
     @Override protected void onDestroy() {
+        backups.close();
         if(embeddedPanel!=null)embeddedPanel.close();
         if(packValidationThread!=null)packValidationThread.interrupt();
         if (debugPanel != null) debugPanel.close();
@@ -377,11 +434,7 @@ public final class IdeActivity extends WorkbenchActivity {
     @Override protected String buildBackend(String source, String filename, String workdir)
             throws Exception {
         PackRegistry.Descriptor pack = registry().enabled();
-        if(embeddedWorkspace() && pack!=null && pack.accepts(filename)){
-            if(embeddedPanel==null)throw new IllegalStateException("设备工作区尚未就绪");
-            runOnUiThread(this::showCompilerOutput);
-            return embeddedPanel.compile(pack,source).toString();
-        }
+        if(embeddedWorkspace())throw new IllegalStateException("语言包已切换，请重新编译");
         if (pack == null || !registry().verified("build") || !pack.accepts(filename))
             throw new IllegalStateException("当前文件没有通过验证的构建语言包");
         return PackClient.invoke(this, pack, "build", new File(workdir),
@@ -400,9 +453,19 @@ public final class IdeActivity extends WorkbenchActivity {
     @Override protected String starterScript() { return "print('Hello from Pocket Android IDE')\n"; }
     @Override protected String environmentSummary() {
         PackRegistry.Descriptor pack = registry().enabled();
-        return pack == null ? "仅编辑模式。请在左侧扩展图标中发现并启用语言包。"
-                : "已启用 " + pack.displayName() + " " + pack.version()
-                    + "\n仅通过验证的能力可使用。";
+        long page = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);
+        long space = PrivateFile.usable(getFilesDir());
+        android.app.ActivityManager am = (android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+        String abi = android.os.Build.SUPPORTED_ABIS.length==0 ? "未知" : android.os.Build.SUPPORTED_ABIS[0];
+        return "API " + android.os.Build.VERSION.SDK_INT + " · " + abi
+                + "\n内存页 " + (page>0 ? (page/1024)+" KiB" : "未知")
+                + (am==null ? "" : " · 应用堆上限 " + am.getMemoryClass() + " MiB")
+                + "\n内部存储可用 " + (space>0 ? (space/1048576)+" MiB" : "未知")
+                + "\nUSB Host " + (getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)
+                    ? "系统已声明" : "系统未声明")
+                + "\n\n" + (pack == null ? "仅编辑模式。请在设置 → 语言包管理中验证并启用语言包。"
+                : "已启用 " + (EmbeddedProfile.declared(pack) ? "Arduino ESP32-S3" : pack.displayName()) + " " + pack.version()
+                    + "\n仅通过验证的能力可使用。");
     }
     @Override protected String librariesSummary() {
         PackRegistry.Descriptor pack = registry().enabled();
@@ -466,6 +529,7 @@ public final class IdeActivity extends WorkbenchActivity {
 
     private void inspect(PackRegistry.Descriptor pack) {
         JSONArray claimed = pack.manifest.optJSONArray("capabilities");
+        String blocked = PackRegistry.signatureBlock(this, pack);
         String detail = "语言：" + pack.displayName()
                 + "\n包标识：" + pack.packId()
                 + "\n来源：" + pack.manifest.optString("source")
@@ -476,9 +540,21 @@ public final class IdeActivity extends WorkbenchActivity {
                 + "\nAndroid 权限：" + pack.permissions
                 + "\n声明能力：" + claimed
                 + "\n\n该 APK 在独立进程运行代码，并拥有自身 Android 权限。启用前将逐项执行包内自测；未通过的能力不会开放。";
+        if (blocked != null) {
+            new AlertDialog.Builder(this).setTitle(pack.displayName()+" · 签名不兼容")
+                    .setMessage(blocked+"\n\n"+pack.packId()+"\n证书 SHA-256\n"+pack.certificate)
+                    .setPositiveButton("关闭",null).show();
+            return;
+        }
+        if (pack.supports("debug") && !PackRegistry.sameSigner(this, pack))
+            detail = "此语言包与 IDE 签名不同，调试不可用。其他能力仍可单独验证。\n\n"+detail;
         new AlertDialog.Builder(this).setTitle(pack.displayName()).setMessage(detail)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("验证并启用", (dialog, which) -> {
+                    if(!registry().stillInstalled(pack)){
+                        Toast.makeText(this,"语言包已变化，请重新打开语言包管理",Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     if(editorTaskActive()||debugSessionActive()||embeddedPanel!=null&&embeddedPanel.active()){Toast.makeText(this,"请先停止当前任务再验证语言包",Toast.LENGTH_SHORT).show();return;}
                     if(packValidationThread!=null&&packValidationThread.isAlive()){Toast.makeText(this,"已有验证任务，请稍候",Toast.LENGTH_SHORT).show();return;}
                     Toast.makeText(this, "语言包验证中…", Toast.LENGTH_SHORT).show();
@@ -496,8 +572,8 @@ public final class IdeActivity extends WorkbenchActivity {
                                 .setMessage(report.text)
                                 .setPositiveButton(report.initialized ? "启用通过的能力" : "关闭",
                                         (d, w) -> {
-                                            if (report.initialized)
-                                                registry().enable(pack, report.capabilities);
+                                            if (report.initialized && !registry().enable(pack, report.capabilities))
+                                                Toast.makeText(this,"语言包已变化，请重新验证",Toast.LENGTH_LONG).show();
                                             refreshEmbedded();
                                         }).show();
                         });

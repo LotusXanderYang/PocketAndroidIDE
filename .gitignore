@@ -6,6 +6,11 @@ app/build/
 local.properties
 *.iml
 *.keystore
+*.jks
+*.p12
+*.pfx
+keystore.properties
+signing.properties
 *.pyc
 **/__pycache__/
 app/src/main/assets/runtime.zip

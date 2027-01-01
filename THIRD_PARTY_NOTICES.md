@@ -1,5 +1,20 @@
 # Third-party components
 
+## Pocket Android IDE 1.0.0
+
+This set contains the IDE and three independently installed language packs. The monolithic runtime inventory below is historical. See the [release input records](packaging/release/inputs.json) and [source material guide](docs/RELEASE-1.0-SOURCES.md) for the current set.
+
+| Module | Components and accompanying materials |
+| --- | --- |
+| Arduino ESP32-S3 | [Espressif GCC 12.2.0, Binutils 2.39, Xtensa overlays, GMP, MPFR and MPC](packaging/esp32-android/source-lock.json). The APK includes the upstream license texts, GCC runtime exception text, patch and lock under assets/licenses/esp32-host-tools. See [host build and target inventory](docs/RC1-SOURCES.md). |
+| ESP32-S3 target | [Arduino-ESP32 3.0.7, Arduino Lib Builder and Xtensa sysroot archives](packaging/esp32-android/target-lock.json). The 14 Arduino libraries carry source notices. See [target license texts](packs/arduino-esp32/src/main/assets/licenses/esp32-target.txt) for SDK components. Some archives contain vendor-supplied precompiled objects. |
+| Python | [Base runtime notices](packs/python/src/main/assets/THIRD_PARTY_NOTICES.md) and [runtime dependencies](packs/python/src/main/res/raw/pack_manifest.json). This set does not bundle NumPy, Matplotlib or PyTorch. |
+| C/C++ | [Clang, LLD, LLDB and Termux notices](packs/cpp/src/main/assets/THIRD_PARTY_NOTICES.md), [compiler inputs](packs/cpp/toolchain-lock.json) and [debugger inputs](packs/cpp/lldb-toolchain-lock.json). |
+
+The Python base runtime includes the CA bundle and ncurses panel library. Its CPython version is 3.14.6. LLDB in the C/C++ pack uses CPython 3.14.8. Build recipes, source hashes, per-file origins and NDK notices are recorded separately. Component-specific copyright, license and exception texts apply to their respective files. The inventory records build evidence, including binary-only inputs, and does not certify redistribution rights.
+
+## Original monolithic runtime
+
 PocketPythonIDE's own source is MIT licensed. The embedded runtime and wheels are independent upstream works. Their licenses are **not** replaced by the project's MIT license. Versions, package SHA-256 values, and the exact runtime composition are recorded in [`runtime.json`](app/src/main/assets/runtime.json).
 
 The ARM64 packages were built from [Termux packages at `6be420e`](https://github.com/termux/termux-packages/commit/6be420e7536d1e228f3ffee2eb74ca2736a73fc1) with the app-specific installation prefix. License identifiers below are those recorded by the pinned Termux package recipes; consult each linked recipe and upstream source for complete terms and notices.

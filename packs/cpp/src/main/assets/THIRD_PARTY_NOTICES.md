@@ -19,6 +19,13 @@ do not contain a per-package notice file; the generic license texts in
 terms and source. The Python and LLVM archives also retain license text inside
 their toolchain payload where packaged upstream.
 
+The table covers the dependency locks. The toolchain payload uses selected
+files from 28 archives. The ca-certificates and llvm packages were resolved
+for the build but no selected file matched their contents. libllvm, clang,
+lld and lldb are separate packages. The LLDB Python runtime uses CPython 3.14.8.
+A matching [Python recipe](https://github.com/termux/termux-packages/tree/c66db1167dc68df6fe8d966d0b2e5a2cc15b4592/packages/python)
+is recorded in the source materials.
+
 | Package | Version | License reported by Termux |
 | --- | --- | --- |
 | ca-certificates | 1:2026.10.20-1 | MPL-2.0 |

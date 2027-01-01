@@ -60,17 +60,22 @@ final class PackClient {
             CountDownLatch submitted, Integer cursor) throws Exception {
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
             throw new IllegalStateException("Pack IPC must run off the UI thread");
+        String blocked = PackRegistry.signatureBlock(context, pack);
+        if (blocked != null) throw new IOException("PACK_OUTPUT_UNTRUSTED: " + blocked);
         String taskId = UUID.randomUUID().toString();
-        File input = File.createTempFile("pack-input-", ".zip", context.getCacheDir());
-        File output = File.createTempFile("pack-output-", ".txt", context.getCacheDir());
         String relativeEntry = entry == null ? "" : relative(workdir, entry);
+        File input = File.createTempFile("pack-input-", ".zip", context.getCacheDir());
         try {
             zipWorkspace(input, workdir);
-            return call(context, pack, operation, taskId, relativeEntry,
-                    input, output, workdir, timeoutSeconds, submitted, cursor);
+            File output = File.createTempFile("pack-output-", ".txt", context.getCacheDir());
+            try {
+                return call(context, pack, operation, taskId, relativeEntry,
+                        input, output, workdir, timeoutSeconds, submitted, cursor);
+            } finally {
+                Files.deleteIfExists(output.toPath());
+            }
         } finally {
             Files.deleteIfExists(input.toPath());
-            Files.deleteIfExists(output.toPath());
         }
     }
 
@@ -288,33 +293,51 @@ final class PackClient {
     }
 
     static void zipWorkspace(File output, File root) throws IOException {
-        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(output))) {
-            if (root == null) return;
+        List<File> files = new ArrayList<>();
+        if (root != null) {
             String base = root.getCanonicalPath();
             List<File> queue = new ArrayList<>();
             queue.add(root);
             long total = 0;
-            int count = 0;
             for (int index = 0; index < queue.size(); index++) {
                 File current = queue.get(index);
                 File[] children = current.listFiles();
                 if (children == null) throw new IOException("Cannot list workspace");
                 for (File file : children) {
-                    if (!file.getCanonicalPath().startsWith(base + File.separator))
-                        throw new IOException("Workspace symlink escaped root");
+                    if (Files.isSymbolicLink(file.toPath()) || !file.getCanonicalPath().startsWith(base + File.separator))
+                        throw new IOException("工作区不能包含符号链接");
                     if (file.isDirectory()) { queue.add(file); continue; }
                     String name = relative(root, file);
-                    if (!file.isFile() || ++count > PackInputLimits.MAX_FILES)
+                    if (!file.isFile() || files.size() >= PackInputLimits.MAX_FILES)
                         throw new IOException("语言包输入文件超过 2000 个，达到：" + name);
                     total = PackInputLimits.checkedTotal(name, file.length(), total);
-                    zip.putNextEntry(new ZipEntry(name));
-                    try (FileInputStream source = new FileInputStream(file)) {
-                        byte[] block = new byte[8192];
-                        int read;
-                        while ((read = source.read(block)) != -1) zip.write(block, 0, read);
-                    }
-                    zip.closeEntry();
+                    files.add(file);
                 }
+            }
+        }
+        if (files.isEmpty()) {
+            // Android 8 ZipOutputStream.finish throws "No entries". Empty ZIP = EOCD only.
+            byte[] eocd = new byte[22];
+            eocd[0]='P'; eocd[1]='K'; eocd[2]=5; eocd[3]=6;
+            Files.write(output.toPath(), eocd);
+            return;
+        }
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(output))) {
+            byte[] block = new byte[8192];
+            long total = 0;
+            for (File file : files) {
+                String name = relative(root,file);
+                zip.putNextEntry(new ZipEntry(name));
+                try (FileInputStream source = new FileInputStream(file)) {
+                    long copied = 0;
+                    for (int read; (read=source.read(block))!=-1;) {
+                        copied += read;
+                        PackInputLimits.checkedTotal(name,copied,total);
+                        zip.write(block,0,read);
+                    }
+                    total += copied;
+                }
+                zip.closeEntry();
             }
         }
     }

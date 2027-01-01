@@ -11,6 +11,7 @@ public final class IncrementalBuildTest {
     private final List<String> compile, link;
     private final ObjectCache cache;
     private final SketchProject project;
+    private Path waveCache;
 
     private IncrementalBuildTest(Path root) throws IOException {
         this.root=root;
@@ -72,6 +73,7 @@ public final class IncrementalBuildTest {
             File expanded=task.resolve(plan.expanded(i)).toFile(), object=task.resolve(plan.object(i)).toFile();
             List<String> flags=plan.compileExpanded(compile,i);
             String key=cache.key(expanded,flags);
+            if(unit.equals("src/waves.c")) waveCache=root.resolve("esp32-objects-v1").resolve(key+".obj");
             boolean hit=cache.restore(key,object);
             System.out.println((hit?"HIT  ":"MISS ")+unit+" "+key.substring(0,16));
             try(BufferedReader input=Files.newBufferedReader(expanded.toPath())){
@@ -94,11 +96,31 @@ public final class IncrementalBuildTest {
         System.out.printf("reuse=%d rebuilt=%d elapsed=%.2fs %s%n",hits.size(),project.units.size()-hits.size(),
                 (System.nanoTime()-start)/1e9,result.usage());
         if(!hits.equals(expected))throw new AssertionError("expected "+expected+", got "+hits);
+        try(var files=Files.walk(task)){
+            for(Path file:files.sorted(Comparator.reverseOrder()).toList())Files.delete(file);
+        }
     }
 
     public static void main(String[] args)throws Exception{
         IncrementalBuildTest t=new IncrementalBuildTest(Path.of(args[0]));
         String ticker="libraries/Ticker/src/Ticker.cpp";
+        if(args.length==2 && args[1].equals("--stress")){
+            for(int n=1;n<=30;n++){
+                if(n==16){
+                    byte[] corrupt=Files.readAllBytes(t.waveCache);
+                    corrupt[corrupt.length-1]^=1;
+                    Files.write(t.waveCache,corrupt);
+                    System.out.println("Injected a one-byte change into the test waves.c cache entry");
+                }
+                Set<String> hits=n==1?Set.of():n==16?Set.of(ticker):Set.of(ticker,"src/waves.c");
+                t.build(Long.toString(1800000000000L+n),false,hits);
+                long size=t.cache.sizeBytes();
+                if(size>64L*1024*1024)throw new AssertionError("cache exceeds budget");
+                System.out.println("iteration="+n+" cacheBytes="+size);
+            }
+            System.out.println("M26: 30 builds, cache recovery and merged image checks passed");
+            return;
+        }
         t.build("1700000000001",false,Set.of());
         t.build("1700000000002",false,Set.of(ticker,"src/waves.c"));
         // Holding the ID fixed isolates header changes from the dynamic macro.

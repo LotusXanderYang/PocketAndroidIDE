@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:allowBackup="false" android:label="Pocket C/C++ 语言包">
+    <queries><package android:name="com.example.pocketandroidide" /></queries>
+    <application android:allowBackup="false" android:label="Pocket C/C++ 语言包"
+        android:icon="@drawable/ic_language_pack" android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false">
         <activity android:name=".CppInfoActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

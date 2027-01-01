@@ -32,6 +32,20 @@ final class PackRegistry {
 
     PackRegistry(Context context) { this.context = context.getApplicationContext(); }
 
+    static boolean sameSigner(Context context, Descriptor pack) {
+        return context.getPackageManager().checkSignatures(context.getPackageName(), pack.packId())
+                == PackageManager.SIGNATURE_MATCH;
+    }
+
+    // Python checks the host even for getProtocolVersion(). Do not warm it up or
+    // send a workspace if the two packages cannot use the writeback contract.
+    static String signatureBlock(Context context, Descriptor pack) {
+        if (!"com.example.pocketpythonstd".equals(pack.packId())
+                && !"changes-v1".equals(pack.manifest.optString("workspaceOutput"))) return null;
+        return sameSigner(context, pack) ? null : "语言包与 IDE 的签名不一致，无法运行或写回文件。"
+                + "请先备份数据，再使用与 IDE 同一签名的语言包。调试版和正式版无法直接相互覆盖。";
+    }
+
     static final class Descriptor {
         final ComponentName component;
         final JSONObject manifest;
@@ -95,9 +109,14 @@ final class PackRegistry {
     }
 
     List<Descriptor> discover() {
+        return discover(null);
+    }
+
+    private List<Descriptor> discover(String selectedPackage) {
         PackageManager pm = context.getPackageManager();
         List<Descriptor> found = new ArrayList<>();
         Intent intent = new Intent(PackContract.ACTION);
+        if (selectedPackage != null) intent.setPackage(selectedPackage);
         for (ResolveInfo resolved : pm.queryIntentServices(intent, PackageManager.GET_META_DATA)) {
             try {
                 ServiceInfo service = resolved.serviceInfo;
@@ -160,7 +179,7 @@ final class PackRegistry {
                 .getLong("firstInstallTime", -1);
         long updated = context.getSharedPreferences("language_packs", 0)
                 .getLong("lastUpdateTime", -1);
-        for (Descriptor candidate : discover()) {
+        for (Descriptor candidate : discover(id)) {
             if (id.equals(candidate.packId()) && fingerprint.equals(candidate.certificate)
                     && apk.equals(candidate.apkSha256)
                     && installed == candidate.firstInstallTime
@@ -184,7 +203,19 @@ final class PackRegistry {
                 && abilities.contains("|" + capability + "|");
     }
 
-    void enable(Descriptor descriptor, String validatedCapabilities) {
+    // Validation may take minutes. An update while its confirmation is open invalidates it.
+    boolean stillInstalled(Descriptor descriptor) {
+        try {
+            PackageManager pm = context.getPackageManager();
+            PackageInfo info = pm.getPackageInfo(descriptor.packId(), 0);
+            return info.firstInstallTime == descriptor.firstInstallTime
+                    && info.lastUpdateTime == descriptor.lastUpdateTime
+                    && descriptor.certificate.equals(certificate(pm,descriptor.packId()));
+        } catch (Exception unavailable) { return false; }
+    }
+
+    boolean enable(Descriptor descriptor, String validatedCapabilities) {
+        if (!stillInstalled(descriptor) || signatureBlock(context, descriptor) != null) return false;
         JSONArray extensions = descriptor.manifest.optJSONArray("extensions");
         android.content.SharedPreferences known = context.getSharedPreferences("known_pack_files", 0);
         android.content.SharedPreferences.Editor files = known.edit();
@@ -200,6 +231,7 @@ final class PackRegistry {
                 .putString("validatedVersion", descriptor.version())
                 .putString("validatedCapabilities", validatedCapabilities).apply();
         cachedEnabled = descriptor;
+        return true;
     }
 
     void disable() {

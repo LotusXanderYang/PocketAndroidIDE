@@ -12,8 +12,9 @@ import zipfile
 
 root = Path(__file__).resolve().parents[2]
 classes = root / ".toolchain/esp32-m0-tests"
-release = root / "artifacts/esp32-m23-final"
-apk = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "packs/arduino-esp32/build/outputs/apk/debug/arduino-esp32-debug.apk"
+release = root / "artifacts/esp32-m23-reset"
+args = [a for a in sys.argv[1:] if a != "--stress"]
+apk = Path(args[0]) if args else root / "packs/arduino-esp32/build/outputs/apk/debug/arduino-esp32-debug.apk"
 with tempfile.TemporaryDirectory(dir="/build/esp32s3") as folder:
     work = Path(folder)
     native = work / "native"
@@ -39,4 +40,5 @@ with tempfile.TemporaryDirectory(dir="/build/esp32s3") as folder:
     core = root / "esp32-core/src/main/java/org/pocketide/esp32"
     subprocess.run(["javac", "-d", work, "-cp", classes, core / "ProjectRecipe.java",
                     core / "ObjectCache.java", root / "esp32-probe/tests/IncrementalBuildTest.java"], check=True)
-    subprocess.run(["java", "-cp", f"{work}:{classes}", "org.pocketide.esp32.IncrementalBuildTest", work], check=True)
+    extra = ["--stress"] if "--stress" in sys.argv else []
+    subprocess.run(["java", "-cp", f"{work}:{classes}", "org.pocketide.esp32.IncrementalBuildTest", work, *extra], check=True)

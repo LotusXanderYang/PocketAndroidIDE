@@ -67,12 +67,16 @@ final class ArduinoProjectActions {
         });
         menu.add("工程设置").setEnabled(idle).setOnMenuItemClickListener(item->{
             if(!supported)error("请更新并重新验证 Arduino 语言包后使用工程设置");
-            else if(host.saveBeforeSwitch())try{
-                byte[] data=ArduinoProjects.readOptions(tree);
-                settings(tree,data,ArduinoProjects.options(data));
-            }catch(IOException e){error(e.getMessage());}
+            else openOptions(tree);
             return true;
         });
+    }
+    void openOptions(WorkspaceFiles tree){
+        if(tree!=host.currentFolderTree()||!host.projectMode()||!host.saveBeforeSwitch())return;
+        try{
+            byte[] data=ArduinoProjects.readOptions(tree);
+            settings(tree,data,ArduinoProjects.options(data));
+        }catch(IOException e){error(e.getMessage());}
     }
     private void saveAs(WorkspaceFiles tree,String current){
         LinearLayout body=form();
@@ -162,7 +166,7 @@ final class ArduinoProjectActions {
         spinner.setAdapter(adapter);spinner.setSelection(selected);spinner.setMinimumHeight(dp(48));
         body.addView(spinner);return spinner;
     }
-    private void createProject(){
+    void createProject(){
         LinearLayout body=form();
         label(body,"工程名称");
         EditText name=new EditText(host);name.setSingleLine(true);
@@ -239,14 +243,18 @@ final class ArduinoProjectActions {
             });
         }
         if(local)menu.add("导出工程 ZIP").setEnabled(idle).setOnMenuItemClickListener(item->{
-            new AlertDialog.Builder(host).setTitle("导出工程 ZIP")
-                .setMessage("导出当前工程的 .ino 标签、C/C++ 源码、头文件、工程设置、已启用的库及相关许可声明。停用的库和其他文件不会导出。请在系统窗口选择新文件。")
-                .setPositiveButton("选择保存位置",(d,w)->pick(EXPORT)).setNegativeButton("取消",null).show();
+            exportProject();
             return true;
         });
-        menu.add("导入工程 ZIP").setEnabled(idle).setOnMenuItemClickListener(item->{pick(IMPORT);return true;});
+        menu.add("导入工程 ZIP").setEnabled(idle).setOnMenuItemClickListener(item->{importProject();return true;});
         if(libraries&&host.supportsIno())menu.add("从库 ZIP 打开示例").setEnabled(idle)
                 .setOnMenuItemClickListener(item->{pick(EXAMPLES);return true;});
+    }
+    void importProject(){pick(IMPORT);}
+    void exportProject(){
+        new AlertDialog.Builder(host).setTitle("导出工程 ZIP")
+            .setMessage("导出当前工程的 .ino 标签、C/C++ 源码、头文件、工程设置、已启用的库及相关许可声明。停用的库和其他文件不会导出。请在系统窗口选择新文件。")
+            .setPositiveButton("选择保存位置",(d,w)->pick(EXPORT)).setNegativeButton("取消",null).show();
     }
     private void manage(WorkspaceFiles tree){
         run("正在读取工程库",()->{
@@ -646,6 +654,54 @@ final class ArduinoProjectActions {
             };
         });
     }
+    void firmware(EmbeddedPanel panel){
+        if(panel.monitoring()){
+            WorkbenchSheet sheet=host.sheet("ESP32-S3 固件");
+            sheet.section("串口监视中");
+            sheet.note(panel.firmwareSummary());
+            sheet.action("停止串口监视","停止后可重新选择固件",true,panel::stop);
+            sheet.show();
+            return;
+        }
+        if(panel.active()||host.editorTaskActive()){
+            message("请先停止当前任务，再选择固件");
+            return;
+        }
+        WorkbenchSheet sheet=host.sheet("ESP32-S3 固件");
+        java.util.concurrent.Callable<MergedFirmware> selected=panel.exportImage();
+        sheet.section(panel.connectionStatus());
+        if(selected!=null){
+            sheet.primary("核对设备并烧录",host::uploadFirmware);
+            sheet.note(panel.firmwareSummary());
+            sheet.action("查看固件详情","分区、容量和完整 SHA-256",true,()->details(panel));
+        }else{
+            sheet.primary("导入固件 BIN",()->importBin(panel));
+            sheet.note("支持本 IDE 导出的 4 MiB 合并镜像。导入后先校验，再由你确认烧录。");
+        }
+        if(selected!=null)sheet.action("导入固件 BIN","改选其他镜像",true,()->importBin(panel));
+        sheet.action("本机固件存档","选择以前保存的固件",true,()->
+                openArchive(panel,new FirmwareArchive(host.getNoBackupFilesDir())));
+        sheet.action("选择 USB 设备","连接开发板的原生 USB 接口",true,()->{
+            host.showDevicePanel();
+            panel.chooseDevice();
+        });
+        sheet.action("编译与固件","导出 BIN、管理缓存和取消选择",true,()->tools(host.embeddedPack(),panel));
+        sheet.show();
+    }
+    private void importBin(EmbeddedPanel panel){
+        pendingPanel=panel;
+        pick(IMPORT_BIN);
+    }
+    private void details(EmbeddedPanel panel){
+        java.util.concurrent.Callable<MergedFirmware> selected=panel.exportImage();
+        if(selected==null){error("当前没有可用固件，请编译或导入 BIN");return;}
+        String origin=panel.firmwareOrigin();
+        run("正在核对固件",()->{
+            MergedFirmware image=selected.call();
+            String table=partitionRows(image);
+            return ()->showFirmwareInfo(image,origin,table);
+        });
+    }
     void tools(PackRegistry.Descriptor pack,EmbeddedPanel panel){
         if(pack==null)return;
         boolean supported=EmbeddedContract.OBJECTS_V1.equals(
@@ -685,16 +741,7 @@ final class ArduinoProjectActions {
         body.addView(clear);
         label(body,"清空后所有工程首次编译都需要重建。工程、库、工具链和当前固件会保留。");
         AlertDialog dialog=new AlertDialog.Builder(host).setTitle("编译与固件").setView(scroll(body))
-                .setNeutralButton("固件详情",(d,w)->{
-                    java.util.concurrent.Callable<MergedFirmware> selected=panel.exportImage();
-                    if(selected==null){error("当前没有可用固件，请编译或导入 BIN");return;}
-                    String origin=panel.firmwareOrigin();
-                    run("正在核对固件",()->{
-                        MergedFirmware image=selected.call();
-                        String table=partitionRows(image);
-                        return ()->showFirmwareInfo(image,origin,table);
-                    });
-                }).setNegativeButton("关闭",null).show();
+                .setNeutralButton("固件详情",(d,w)->details(panel)).setNegativeButton("关闭",null).show();
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(save.isEnabled());
         snapshots.setOnClickListener(v->{
             dialog.dismiss();
@@ -702,8 +749,7 @@ final class ArduinoProjectActions {
         });
         load.setOnClickListener(v->{
             dialog.dismiss();
-            pendingPanel=panel;
-            pick(IMPORT_BIN);
+            importBin(panel);
         });
         unset.setOnClickListener(v->{
             dialog.dismiss();
@@ -1050,7 +1096,10 @@ final class ArduinoProjectActions {
         new Thread(()->{
             Runnable done;
             try{done=task.call();}
-            catch(Exception failure){done=()->error(failure.getMessage()==null?failure.toString():failure.getMessage());}
+            catch(Exception failure){
+                Exception reason=failure instanceof IOException?PrivateFile.explain((IOException)failure):failure;
+                done=()->error(reason.getMessage()==null?reason.toString():reason.getMessage());
+            }
             Runnable finish=done;
             host.runOnUiThread(()->{
                 if(host.isFinishing()||host.isDestroyed())return;

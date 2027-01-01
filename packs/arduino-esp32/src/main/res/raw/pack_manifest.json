@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "packId": "org.pocketide.arduinoesp32",
-  "version": "0.9.1-m23",
+  "version": "1.0.0",
   "minHostVersion": "0.2.0-alpha.1",
   "minSdk": 26,
   "supportedAbis": ["arm64-v8a"],

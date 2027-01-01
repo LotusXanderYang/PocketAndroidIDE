@@ -54,6 +54,8 @@ final class EmbeddedPanel {
     private ScrollView serialScroll;
     private TextView firmwareState,serialOutput,sendMode;
     private String serialBuffer="";
+    private final SerialDisplayQueue displayQueue=new SerialDisplayQueue();
+    private final Runnable flushSerial=()->displaySerial(displayQueue.take(true));
     private final AtomicLong outputEpoch=new AtomicLong();
     private int selectedDevice;
     private EditText sendText;
@@ -78,6 +80,7 @@ final class EmbeddedPanel {
     private final Runnable checkUsb=this::continueUsb;
     private final Runnable watchMonitor=this::checkMonitor;
     private boolean monitorOpen,monitorLost;
+    private final Consumer<String> status;
     private final UsbFlow.ResetNotice resetNotice=new UsbFlow.ResetNotice();
     private final Runnable watchReturn=this::checkBoardReturn;
     private PendingIntent permissionRequest;
@@ -117,7 +120,9 @@ final class EmbeddedPanel {
         }
     };
     EmbeddedPanel(Activity host,int textColor,Consumer<String> output,Consumer<Boolean> editorBusy,
-            BiConsumer<String,Integer> jump,Runnable refreshDiagnostic,BooleanSupplier editorTask,Supplier<PackRegistry.Descriptor> enabledPack){
+            BiConsumer<String,Integer> jump,Runnable refreshDiagnostic,BooleanSupplier editorTask,
+            Supplier<PackRegistry.Descriptor> enabledPack,Consumer<String> status){
+        this.status=status;
         this.host=host;this.textColor=textColor;this.output=output;this.editorBusy=editorBusy;this.jump=jump;this.editorTask=editorTask;
         this.enabledPack=enabledPack;
         this.refreshDiagnostic=refreshDiagnostic;
@@ -187,7 +192,7 @@ final class EmbeddedPanel {
             case 10:requestUsb(UsbFlow.Action.COMPARE);break;
             case 5:stop();break;
             case 6:showInfo();break;
-            case 7:serialSettings.show(serialOptions,this::applySerialSettings);break;
+            case 7:showSerialSettings();break;
             case 8:buildAndUpload.run();break;
             case 9:showPlot();break;
             case 11:new SerialLogDialog(uiContext,serialLog,plotExport).show();break;
@@ -201,7 +206,23 @@ final class EmbeddedPanel {
         plotDialog.setOnDismissListener(dialog->{if(plotDialog==dialog)plotDialog=null;});
         plotDialog.show();
     }
-    private void showInfo(){
+    boolean hasFirmware(){return selected!=null&&builtRevision==revision.get();}
+    String firmwareSummary(){
+        MergedFirmware image=selected;
+        return image==null?"未选择固件":firmwareOrigin()+"\n"+image.usage()+"\nSHA-256  "+image.sha256.substring(0,12)+"…";
+    }
+    boolean monitoring(){return monitorOpen&&!cancelled.get();}
+    String serialSummary(){return serialOptions.baud+" · 8N1 · 接收 "+(serialOptions.receiveHex?"HEX":"UTF-8");}
+    void showSerialSettings(){serialSettings.show(serialOptions,this::applySerialSettings);}
+    String connectionStatus(){
+        if(usb==null)return "USB Host 不可用";
+        if(monitoring())return "串口监视中";
+        UsbDevice device=currentDevice();
+        if(device==null)return candidates().size()>1?"选择 USB 设备":"USB 未连接";
+        if(!UsbCdcTransport.candidate(device))return "接口不支持";
+        return usb.hasPermission(device)?"USB 已授权":"USB 待授权";
+    }
+    void showInfo(){
         UsbDevice device=currentDevice();MergedFirmware image=selected;
         new AlertDialog.Builder(uiContext).setTitle("Arduino ESP32-S3")
             .setMessage("Arduino C++ · 4 MiB · PSRAM 关闭\n设备："+(device==null?"未连接":deviceName(device))+
@@ -210,7 +231,7 @@ final class EmbeddedPanel {
             .setPositiveButton("确定",null).show();
     }
     private String deviceName(UsbDevice device){return String.format(Locale.ROOT,"%04x:%04x %s · %s",device.getVendorId(),device.getProductId(),device.getDeviceName(),UsbCdcTransport.candidate(device)?"原生 CDC":"不支持的接口");}
-    private void chooseDevice(){
+    void chooseDevice(){
         if(busy.get())return;scan();
         if(devices.isEmpty()){say(usb==null?"此设备没有 USB Host 服务":"未发现 USB 设备");return;}
         List<UsbDevice> choices=new ArrayList<>(devices);
@@ -219,6 +240,7 @@ final class EmbeddedPanel {
             if(!busy.get()){
                 scan();String path=choices.get(which).getDeviceName();boolean found=false;
                 for(int i=0;i<devices.size();i++)if(path.equals(devices.get(i).getDeviceName())){selectedDevice=i;found=true;break;}
+                status.accept(connectionStatus());
                 say(found?"已选择 "+names[which]:"所选设备已断开，请重新选择。");
             }dialog.dismiss();
         }).setNegativeButton("取消",null).show();
@@ -268,7 +290,7 @@ final class EmbeddedPanel {
             document=key;sourceSha=sha;invalidateBuild();
         }
     }
-    void invalidateBuild(){
+    synchronized void invalidateBuild(){
         revision.incrementAndGet();selected=null;importedName=null;projectReader=null;projectSha=null;clearDiagnostic();
     }
     String firmwareOrigin(){
@@ -329,19 +351,25 @@ final class EmbeddedPanel {
     }
     private void say(String message){output.accept(message);appendSerial(message+"\n");}
     private void appendSerial(String message){appendSerial(outputEpoch.get(),message);}
-    private void appendSerial(long epoch,String message){host.runOnUiThread(()->{
-        if(closed||serialOutput==null||epoch!=outputEpoch.get())return;
-        String value=serialBuffer+message;serialBuffer=value.length()>24000?value.substring(value.length()-24000):value;
+    private void appendSerial(long epoch,String message){
+        if(closed||epoch!=outputEpoch.get())return;
+        if(Looper.myLooper()==Looper.getMainLooper()){
+            displaySerial(displayQueue.take(false)+message);
+        }else if(displayQueue.offer(epoch,message))main.post(flushSerial);
+    }
+    private void displaySerial(String message){
+        if(closed||serialOutput==null||message.isEmpty())return;
+        serialBuffer=SerialDisplayQueue.append(serialBuffer,message);
         // Keep stream separators in the buffer; do not spend a short viewport on a final empty line.
         int end=serialBuffer.length();if(end>0&&serialBuffer.charAt(end-1)=='\n'){end--;if(end>0&&serialBuffer.charAt(end-1)=='\r')end--;}
         serialOutput.setText(serialBuffer.substring(0,end));
         followOutput();
-    });}
+    }
     private void followOutput(){if(serialScroll!=null)serialScroll.post(()->{
         if(!closed&&serialOptions.follow&&serialScroll.getChildCount()>0)serialScroll.scrollTo(0,Math.max(0,serialScroll.getChildAt(0).getHeight()-serialScroll.getHeight()));
     });}
     void clearOutput(){
-        long epoch=outputEpoch.incrementAndGet();serialLog.reset(epoch);plot.reset(epoch);
+        long epoch=outputEpoch.incrementAndGet();displayQueue.reset(epoch);serialLog.reset(epoch);plot.reset(epoch);
         host.runOnUiThread(()->{if(!closed&&serialOutput!=null){serialBuffer="";serialOutput.setText("");serialScroll.scrollTo(0,0);}});
     }
     private boolean trusted(){
@@ -351,16 +379,16 @@ final class EmbeddedPanel {
         }
         return true;
     }
-    private boolean enter(String kind){
+    private synchronized boolean enter(String kind){
         if(closed||flow.waiting()||!busy.compareAndSet(false,true))return false;
         outgoing.set(null);operation=kind;cancelled=new AtomicBoolean();taskThread=Thread.currentThread();
         host.runOnUiThread(()->{if(!closed)editorBusy.accept(true);});
         if("编译".equals(kind)||"烧录".equals(kind)||"比对".equals(kind))beginProgress(kind);
         render();return true;
     }
-    private void leave(){port=null;outgoing.set(null);activeDevice=null;operation="";taskThread=null;busy.set(false);
+    private synchronized void leave(){port=null;outgoing.set(null);activeDevice=null;operation="";taskThread=null;busy.set(false);
         endProgress();
-        host.runOnUiThread(()->{if(!closed){editorBusy.accept(false);render();scan();}});
+        host.runOnUiThread(()->{if(!closed&&!busy.get()){editorBusy.accept(false);render();scan();}});
     }
     private void dismissProgress(){
         if(progressTime!=null)progressTime.removeCallbacks(progressClock);
@@ -393,6 +421,7 @@ final class EmbeddedPanel {
     });}
     private void endProgress(){long token=progressEpoch.incrementAndGet();host.runOnUiThread(()->{if(token==progressEpoch.get())dismissProgress();});}
     private void buildProgress(long token,String message){
+        if(closed||token!=progressEpoch.get()||cancelled.get())return;
         say(message);
         for(String prefix:new String[]{"正在唤醒 Arduino","重新连接 Arduino","校验本机编译组件","首次解压编译组件","检查依赖","复用目标文件","编译 Arduino","链接 Arduino","生成 ESP32-S3","接收并校验固件"})
             if(message.startsWith(prefix)){updateProgress(token,message.split("\n",2)[0],-1);break;}
@@ -401,9 +430,6 @@ final class EmbeddedPanel {
         int percent="写入固件".equals(stage)&&total>0?(int)Math.min(100,100L*done/total):-1;
         updateProgress(token,"校验 Flash MD5".equals(stage)?"写入完成，校验 Flash MD5……":stage,percent);
         if(done==0||done==total)say(stage);
-    }
-    JSONObject compile(PackRegistry.Descriptor target,String source) throws Exception {
-        return compile(target,source,null,null,null);
     }
     JSONObject compile(PackRegistry.Descriptor target,String source,Callable<SketchProject> reader,
             String entry,String key) throws Exception {
@@ -414,7 +440,7 @@ final class EmbeddedPanel {
         SketchProject project=null;
         try{
             if(pack==null||!pack.apkSha256.equals(target.apkSha256)||!SketchSource.sha256(source).equals(sourceSha)
-                    ||key!=null&&!key.equals(document))throw new IOException("工作区或语言包已变化，请重试");
+                    ||!key.equals(document))throw new IOException("工作区或语言包已变化，请重试");
             if(reader!=null){
                 updateProgress(progressToken,"读取工程文件……",-1);
                 project=reader.call();
@@ -430,9 +456,13 @@ final class EmbeddedPanel {
                 buildProgress(progressToken,message);
             });
             if(reader!=null)verifyProject(reader,project.sha256);
-            if(cancelled.get()||Thread.currentThread().isInterrupted())throw new InterruptedException("编译已取消");
-            boolean current=revision.get()==token&&pack!=null&&pack.apkSha256.equals(target.apkSha256);
-            if(current){projectReader=reader;projectSha=project==null?null:project.sha256;selected=built;builtRevision=token;render();}
+            boolean current;
+            synchronized(this){
+                if(closed||cancelled.get()||Thread.currentThread().isInterrupted())throw new InterruptedException("编译已取消");
+                current=revision.get()==token&&pack!=null&&pack.apkSha256.equals(target.apkSha256);
+                if(current){projectReader=reader;projectSha=project==null?null:project.sha256;selected=built;builtRevision=token;}
+            }
+            if(current)render();
             return new JSONObject().put("ok",true).put("hostBuildRevision",current?token:-1)
                     .put("stdout",current?summary.get()+"编译完成，新固件已选中。\n"+built.usage()+"\nSHA-256 "+built.sha256:"编译完成，但源码已变化，请重新编译。");
         }catch(InterruptedException stopped){
@@ -475,10 +505,11 @@ final class EmbeddedPanel {
         int candidates=0;
         for(int i=0;i<devices.size();i++){
             UsbDevice device=devices.get(i);
-            if(device.getDeviceName().equals(previous)){selectedDevice=i;return;}
+            if(device.getDeviceName().equals(previous)){selectedDevice=i;candidates=1;break;}
             if(UsbCdcTransport.candidate(device)){selectedDevice=i;candidates++;}
         }
         if(candidates!=1)selectedDevice=-1;
+        status.accept(connectionStatus());
     }
     private UsbDevice currentDevice(){if(usb==null||selectedDevice<0||selectedDevice>=devices.size())return null;return usb.getDeviceList().get(devices.get(selectedDevice).getDeviceName());}
     private UsbFlow.Device snapshot(UsbDevice device){
@@ -499,6 +530,7 @@ final class EmbeddedPanel {
     void foreground(boolean visible){
         foreground=visible;
         if(visible&&flow.waiting())continueUsb();
+        else if(visible)scan();
         checkBoardReturn();
     }
     private void clearRequest(){
@@ -794,17 +826,18 @@ final class EmbeddedPanel {
         interruptTask();
         renderSender();
     }
-    private void monitorReady(){
+    private void monitorReady(int baud){
         if(closed||cancelled.get()||!"串口".equals(operation))return;
         resetNotice.watching(activeDevice);
         monitorOpen=true;renderSender();scheduleMonitorCheck();
+        status.accept("监视中 · "+baud);
     }
     private void monitor(UsbDevice board){
         usbTask("串口",board,device->{
             int baud=serialOptions.baud;
             try(SerialTransport current=open(device,baud)){
                 plot.clear();
-                host.runOnUiThread(this::monitorReady);
+                host.runOnUiThread(()->monitorReady(baud));
                 say("串口监视 · USB CDC · "+baud+" · 8N1");
                 SerialMonitor.run(current,cancelled::get,()->serialOptions,()->outgoing.getAndSet(null),
                         outputEpoch::get,this::appendSerial,plot,serialLog);
@@ -822,10 +855,10 @@ final class EmbeddedPanel {
         }
         return interruptTask();
     }
-    private boolean interruptTask(){
+    private synchronized boolean interruptTask(){
         if(!busy.get())return false;cancelled.set(true);SerialTransport current=port;if(current!=null)try{current.close();}catch(IOException ignored){}
         Thread thread=taskThread;if(thread!=null&&thread!=Thread.currentThread())thread.interrupt();return true;
     }
     boolean active(){return busy.get()||flow.waiting();}
-    void close(){closed=true;clearResetNotice();if(plotDialog!=null)plotDialog.dismiss();stop();endProgress();worker.shutdownNow();host.unregisterReceiver(receiver);selected=null;}
+    void close(){closed=true;main.removeCallbacks(flushSerial);clearResetNotice();if(plotDialog!=null)plotDialog.dismiss();stop();endProgress();worker.shutdownNow();host.unregisterReceiver(receiver);selected=null;}
 }

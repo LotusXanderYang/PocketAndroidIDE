@@ -38,6 +38,11 @@ def main():
         shutil.copyfile(path, OUT / 'gcc' / path.name)
     copy_tree(CORE / 'cores/esp32', OUT / 'core')
     copy_tree(CORE / 'variants/esp32s3', OUT / 'variant')
+    generated_files(REFERENCE, CACHE / 'reference-verbose.log', OUT)
+    package_profile()
+
+
+def generated_files(REFERENCE, log, OUT):
     shutil.copyfile(REFERENCE / 'core/core.a', OUT / 'core.a')
     shutil.copyfile(REFERENCE / 'UsbHello.ino.bootloader.bin', OUT / 'bootloader.bin')
     shutil.copyfile(REFERENCE / 'UsbHello.ino.partitions.bin', OUT / 'partitions.bin')
@@ -83,7 +88,7 @@ def main():
     for directory in ('target/include/c++/12.2.0', 'target/include/c++/12.2.0/xtensa-esp32s3-elf',
                       'target/include/c++/12.2.0/backward', 'target/include', 'gcc/include', 'gcc/include-fixed'):
         extra += ['-isystem', '${PROFILE}/' + directory]
-    line = next(x for x in (CACHE / 'reference-verbose.log').read_text(encoding='utf-8', errors='replace').splitlines()
+    line = next(x for x in log.read_text(encoding='utf-8', errors='replace').splitlines()
                 if '--start-group' in x)
     link_args = [mapped(x) for x in shlex.split(line.replace('\\', '/'))[1:]]
     direct = []
@@ -97,9 +102,12 @@ def main():
     link_args = direct
     link_args = ['-B${PROFILE}/gcc/', '-B${PROFILE}/target/lib/', '-L${PROFILE}/gcc', '-L${PROFILE}/target/lib'] + link_args
     recipe = {'schemaVersion': 1, 'chip': 'esp32s3', 'core': '3.0.7', 'usb': 'USB-OTG TinyUSB CDC',
-              'flashBytes': 4 * 1024 * 1024, 'psram': False, 'precompiledCore': True, 'ltoSupported': False,
-              'compileArgs': extra + compile_args, 'linkArgs': link_args}
+              'flashBytes': 4 * 1024 * 1024, 'psram': False, 'precompiledCore': True,
+              'compileArgs': extra + compile_args, 'linkArgs': link_args, 'ltoSupported': False}
     (OUT / 'profile.json').write_text(json.dumps(recipe, indent=2) + '\n', encoding='utf-8')
+
+
+def package_profile():
     (OUT / 'licenses').mkdir(exist_ok=True)
     for name in ('LICENSE.md', 'LICENSE', 'COPYING', 'NOTICE'):
         if (CORE / name).is_file():

@@ -8,6 +8,8 @@
         <intent><action android:name="org.pocketide.pack.v1.LANGUAGE_PACK" /></intent>
     </queries>
     <application android:allowBackup="false" android:icon="@drawable/ic_launcher"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
         android:label="Pocket Android IDE" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name="com.example.pocketpythonide.IdeActivity"
             android:exported="true" android:windowSoftInputMode="adjustResize">

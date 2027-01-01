@@ -156,96 +156,90 @@ final class EmbeddedPackClient {
         check(cancelled);installed(context,pack);
         Context bindingContext=context.getApplicationContext();
         String sha=project==null ? SketchSource.sha256(source) : project.sha256, id=UUID.randomUUID().toString();
-        File input=File.createTempFile("embedded-source-", ".cpp", context.getCacheDir());
-        ParcelFileDescriptor[] channel=ParcelFileDescriptor.createPipe();
-        ExecutorService reader=Executors.newSingleThreadExecutor();
         AtomicReference<Bundle> response=new AtomicReference<>();
         AtomicInteger logSize=new AtomicInteger();
-        Binding connection=null;
-        IEmbeddedBuild remote=null;
-        boolean submitted=false, completed=false;
-        try{
-            connection=connect(bindingContext,pack,cancelled,log);
+        AtomicBoolean listening=new AtomicBoolean(true);
+        try(Binding connection=connect(bindingContext,pack,cancelled,log);
+                FirmwarePipe pipe=new FirmwarePipe(context.getCacheDir())){
             CountDownLatch finished=connection.finished;
-            remote=connection.remote;
+            IEmbeddedBuild remote=connection.remote;
             IEmbeddedCallback callback=new IEmbeddedCallback.Stub(){
                 @Override public void progress(String taskId,String message){
-                    if(!id.equals(taskId)||message==null||message.length()>8192)return;
+                    if(!listening.get()||!id.equals(taskId)||message==null||message.length()>8192)return;
                     if(logSize.addAndGet(message.length())<=65536)try{log.accept(message);}catch(RuntimeException ignored){}
                 }
                 @Override public void finished(Bundle value){response.compareAndSet(null,value);finished.countDown();}
             };
             check(cancelled);
-            if(remote.getProtocolVersion()!=EmbeddedContract.PROTOCOL_VERSION)throw new IOException("PROTOCOL_MISMATCH");
-            Files.write(input.toPath(),project==null ? source.getBytes(StandardCharsets.UTF_8) : project.encode());
-            Future<byte[]> bytes=reader.submit(()->{
-                try(InputStream stream=new ParcelFileDescriptor.AutoCloseInputStream(channel[0])){
-                    ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] block=new byte[65536];int n;
-                    while((n=stream.read(block))!=-1){
-                        if(output.size()+n>EmbeddedContract.FIRMWARE_BYTES)throw new IOException("FIRMWARE_LIMIT");
-                        output.write(block,0,n);
-                    }
-                    return output.toByteArray();
-                }
-            });
+            if(remote.getProtocolVersion()!=EmbeddedContract.PROTOCOL_VERSION)
+                throw new IOException("编译接口版本不兼容，请更新并重新验证 Arduino 语言包 (PROTOCOL_MISMATCH)");
             Bundle request=new Bundle();request.putString(PackContract.TASK_ID,id);request.putInt(PackContract.VERSION,1);
             if(project!=null)request.putString(EmbeddedContract.SOURCE_FORMAT,EmbeddedContract.PROJECT_FORMAT);
             request.putString(EmbeddedContract.PROFILE_ID,EmbeddedContract.PROFILE);request.putString(EmbeddedContract.SOURCE_SHA256,sha);
-            try(ParcelFileDescriptor sourceFd=ParcelFileDescriptor.open(input,ParcelFileDescriptor.MODE_READ_ONLY)){
-                log.accept(project==null?"编译 Arduino 草稿，等待语言包……":"编译 Arduino 工程，等待语言包……");
-                check(cancelled);
-                submitted=true;
-                remote.build(request,sourceFd,channel[1],callback);
-            }finally{channel[1].close();}
-            long deadline=System.nanoTime()+TimeUnit.MINUTES.toNanos(10);
-            while(!finished.await(100,TimeUnit.MILLISECONDS)){
-                check(cancelled);if(System.nanoTime()>deadline)throw new IOException("PACK_TIMEOUT");
-            }
-            check(cancelled);
-            if(connection.failure!=null)throw new IOException("PACK_CRASH: "+connection.failure);
-            Bundle value=response.get();
-            if(value==null||!id.equals(value.getString(PackContract.TASK_ID))||value.getInt(PackContract.VERSION)!=1
-                    ||!EmbeddedContract.PROFILE.equals(value.getString(EmbeddedContract.PROFILE_ID))
-                    ||!EmbeddedContract.FORMAT.equals(value.getString(EmbeddedContract.FORMAT_ID)))throw new IOException("PACK_BAD_RESULT");
-            String status=value.getString(PackContract.STATUS,PackContract.ERROR);
-            if(!PackContract.OK.equals(status)){
-                completed=true;
-                if(PackContract.CANCELLED.equals(status))throw new InterruptedException("编译已取消");
-                String path = project==null ? "" : value.getString(EmbeddedContract.ERROR_PATH,"");
-                int line = value.getInt(PackContract.LINE), column = value.getInt(PackContract.COLUMN);
-                if (project!=null) {
-                    String text = project.files.get(path);
-                    if (text==null || line<1 || line>1+text.length()-text.replace("\n","").length()) {
-                        path=""; line=0; column=0;
-                    }
+            boolean submitted=false;
+            try {
+                try(ParcelFileDescriptor sourceFd=pipe.start(project==null ? source.getBytes(StandardCharsets.UTF_8) : project.encode());
+                        ParcelFileDescriptor writer=pipe.writer()){
+                    log.accept(project==null?"编译 Arduino 草稿，等待语言包……":"编译 Arduino 工程，等待语言包……");
+                    check(cancelled);
+                    submitted=true;
+                    remote.build(request,sourceFd,writer,callback);
                 }
-                throw new BuildFailure(value.getString(PackContract.MESSAGE,"编译失败"),path,line,column);
-            }
-            if(!sha.equals(value.getString(EmbeddedContract.SOURCE_SHA256)))throw new IOException("SOURCE_HASH_MISMATCH");
-            log.accept("接收并校验固件……");
-            byte[] image;
-            for(;;){
+                long deadline=System.nanoTime()+TimeUnit.MINUTES.toNanos(10);
+                while(!finished.await(100,TimeUnit.MILLISECONDS)){
+                    check(cancelled);if(System.nanoTime()>deadline)throw new IOException("编译等待超过 10 分钟，请检查语言包后重试 (PACK_TIMEOUT)");
+                }
+                listening.set(false);
                 check(cancelled);
-                if(System.nanoTime()>deadline)throw new IOException("FIRMWARE_PIPE_TIMEOUT");
-                try{image=bytes.get(100,TimeUnit.MILLISECONDS);break;}catch(TimeoutException waiting){}
+                if(connection.failure!=null)throw new IOException("编译服务中断，请重新编译 (PACK_CRASH) · "+connection.failure);
+                Bundle value=response.get();
+                if(value==null||!id.equals(value.getString(PackContract.TASK_ID))||value.getInt(PackContract.VERSION)!=1
+                        ||!EmbeddedContract.PROFILE.equals(value.getString(EmbeddedContract.PROFILE_ID))
+                        ||!EmbeddedContract.FORMAT.equals(value.getString(EmbeddedContract.FORMAT_ID)))throw new IOException("编译服务返回无效结果，请重新验证语言包 (PACK_BAD_RESULT)");
+                String status=value.getString(PackContract.STATUS,PackContract.ERROR);
+                if(!PackContract.OK.equals(status)){
+                    submitted=false;
+                    throw diagnostic(value,project,status);
+                }
+                if(!sha.equals(value.getString(EmbeddedContract.SOURCE_SHA256)))throw new IOException("源码校验不一致，请重新编译 (SOURCE_HASH_MISMATCH)");
+                log.accept("接收并校验固件……");
+                byte[] image=pipe.await(deadline,cancelled);
+                check(cancelled);
+                installed(context,pack);
+                MergedFirmware firmware=new MergedFirmware(image);
+                if(firmware.partition!=expected)throw new IOException("返回的固件分区与所选方案不符，已阻止烧录");
+                if(!firmware.sha256.equals(value.getString(EmbeddedContract.FIRMWARE_SHA256)))throw new IOException("固件校验不一致，已阻止烧录，请重新编译 (FIRMWARE_HASH_MISMATCH)");
+                submitted=false;
+                return firmware;
+            }finally{
+                listening.set(false);
+                if(submitted)cancel(remote,id,finished);
             }
-            installed(context,pack);
-            if(image.length!=EmbeddedContract.FIRMWARE_BYTES)throw new IOException("FIRMWARE_SIZE_MISMATCH");
-            MergedFirmware firmware=new MergedFirmware(image);
-            if(firmware.partition!=expected)throw new IOException("返回的固件分区与所选方案不符，已阻止烧录");
-            if(!firmware.sha256.equals(value.getString(EmbeddedContract.FIRMWARE_SHA256)))throw new IOException("FIRMWARE_HASH_MISMATCH");
-            completed=true;return firmware;
-        }finally{
-            if(submitted&&!completed){
-                boolean interrupted=Thread.interrupted();
-                try{remote.cancel(id);try{connection.finished.await(2,TimeUnit.SECONDS);}catch(InterruptedException ignored){interrupted=true;}}
-                catch(RemoteException ignored){}
-                finally{if(interrupted)Thread.currentThread().interrupt();}
-            }
-            for(ParcelFileDescriptor fd:channel)try{fd.close();}catch(IOException ignored){}
-            reader.shutdownNow();
-            if(connection!=null)connection.close();
-            Files.deleteIfExists(input.toPath());
+        }catch(RemoteException error){
+            throw new IOException("编译服务通信中断，请重新编译 (PACK_CRASH)",error);
+        }catch(IOException error){
+            throw PrivateFile.explain(error);
         }
+    }
+    private static BuildFailure diagnostic(Bundle value, SketchProject project,String status)throws InterruptedException{
+        if(PackContract.CANCELLED.equals(status))throw new InterruptedException("编译已取消");
+        String path = project==null ? "" : value.getString(EmbeddedContract.ERROR_PATH,"");
+        int line = value.getInt(PackContract.LINE), column = value.getInt(PackContract.COLUMN);
+        if (project!=null) {
+            String text = project.files.get(path);
+            if (text==null || line<1 || line>1+text.length()-text.replace("\n","").length()) {
+                path=""; line=0; column=0;
+            }
+        }
+        return new BuildFailure(value.getString(PackContract.MESSAGE,"编译失败"),path,line,column);
+    }
+    private static void cancel(IEmbeddedBuild remote,String id,CountDownLatch finished){
+        boolean interrupted=Thread.interrupted();
+        try{
+            remote.cancel(id);
+            finished.await(2,TimeUnit.SECONDS);
+        }catch(InterruptedException ignored){interrupted=true;}
+        catch(RemoteException|RuntimeException ignored){ /* Preserve the original build failure. */ }
+        finally{if(interrupted)Thread.currentThread().interrupt();}
     }
 }

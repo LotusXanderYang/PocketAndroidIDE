@@ -1,11 +1,11 @@
-# Python 基础语言包（阶段 6）
+# Python 基础语言包 1.0.0
 
 独立安装的 ARM64 CPython 3.14.6 语言包，应用 ID `com.example.pocketpythonstd`。
 通过 Language Pack API v1 向通用 IDE 提供运行、语法检查、文本补全、诊断和取消；
 Python 在包的 `:python` 进程与私有目录执行。基础 IDE APK 不含 Python 运行时。
 本包不含 PyTorch、NumPy 或 pip，不承诺任意 wheel 安装。
 
-先安装[通用 IDE](../../ide/README.md)，再从 [v0.3.0-alpha.1 Release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v0.3.0-alpha.1) 下载本包；到 IDE“语言包”查看签名与权限，执行“验证并启用”“启用通过的能力”。版本、大小和 SHA-256 也列在[静态语言包目录](../../docs/language-pack-index.json)。卸载本包会删除其私有缓存；工作区文件仍属于 IDE 选择的 SAF 目录。
+从 [v1.0.0 Release](https://github.com/LotusXanderYang/PocketAndroidIDE/releases/tag/v1.0.0) 安装相同正式签名的主 IDE 和 Python 包。在「设置 → 语言包管理」中验证并启用，核对[签名及版本信息](../../docs/language-pack-index.json)。
 
 阶段 8 增加可选 DAP 调试通道，IDE 验证 `debug` 能力后可设置断点、单步、查看调用栈与局部变量，并在异常处暂停。适配器位于 `pocket_debug_adapter.py`，只使用 CPython 标准库；调试输入是工作区临时快照，写入不回传 SAF。MAG-AN00 实机结果和限制见[阶段 8 报告](../../docs/STAGE8-DEBUG-2026-10-27.md)。
 

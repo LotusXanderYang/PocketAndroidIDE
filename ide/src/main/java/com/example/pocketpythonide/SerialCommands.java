@@ -40,17 +40,22 @@ final class SerialCommands {
         prefs=context.getSharedPreferences("arduino_commands",Context.MODE_PRIVATE);
         draft=new Item("",input,options.sendHex,options.ending);
     }
+    static List<Item> decode(String json)throws IOException,JSONException{
+        List<Item> items=new ArrayList<>();
+        JSONArray data=new JSONArray(json);
+        if(data.length()>LIMIT)throw new IOException("收藏数量超限");
+        for(int i=0;i<data.length();i++){
+            JSONObject obj=data.getJSONObject(i);
+            Item item=new Item(obj.getString("name"),obj.getString("body"),obj.getBoolean("hex"),
+                    SerialMonitor.Ending.valueOf(obj.getString("ending")));
+            item.validate();items.add(item);
+        }
+        return items;
+    }
     void show(){
         try{
             items.clear();
-            JSONArray data=new JSONArray(prefs.getString("commands","[]"));
-            if(data.length()>LIMIT)throw new IOException("收藏数量超限");
-            for(int i=0;i<data.length();i++){
-                JSONObject obj=data.getJSONObject(i);
-                Item item=new Item(obj.getString("name"),obj.getString("body"),obj.getBoolean("hex"),
-                        SerialMonitor.Ending.valueOf(obj.getString("ending")));
-                item.validate();items.add(item);
-            }
+            items.addAll(decode(prefs.getString("commands","[]")));
         }catch(Exception error){
             Toast.makeText(context,"常用命令读取失败，原记录已保留",Toast.LENGTH_LONG).show();
             return;

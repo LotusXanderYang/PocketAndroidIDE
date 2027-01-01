@@ -31,6 +31,8 @@ final class PackValidator {
     private PackValidator() {}
 
     static Report validate(Context context, PackRegistry.Descriptor pack) {
+        String blocked = PackRegistry.signatureBlock(context, pack);
+        if (blocked != null) return new Report("", blocked, false);
         JSONArray declared = pack.manifest.optJSONArray("capabilities");
         JSONObject fixtures = pack.manifest.optJSONObject("selfTests");
         List<String> passed = new ArrayList<>();
@@ -44,7 +46,13 @@ final class PackValidator {
             try {
                 int retries = 0;
                 if ("cancel".equals(ability)) testCancel(context, pack, fixture);
-                else if ("debug".equals(ability)) testDebug(context, pack, fixture);
+                else if ("debug".equals(ability)) {
+                    if (!PackRegistry.sameSigner(context, pack)) {
+                        log.append("debug: 签名不同，已跳过调试\n");
+                        continue;
+                    }
+                    testDebug(context, pack, fixture);
+                }
                 else if ("initialize".equals(ability))
                     retries = testInitialConnection(context, pack, fixture);
                 else if (org.pocketide.pack.embedded.v1.EmbeddedContract.CAPABILITY.equals(ability)) {
@@ -66,6 +74,11 @@ final class PackValidator {
                     } else EmbeddedPackClient.build(context, pack, fixture.getString("source"), () -> false, message -> { });
                 }
                 else testOperation(context, pack, ability, fixture);
+                if ("run".equals(ability) && "com.example.pocketpythonstd".equals(pack.packId())
+                        && "changes-v1".equals(pack.manifest.optString("workspaceOutput"))) {
+                    testWriteback(context, pack);
+                    log.append("文件写回: 通过\n");
+                }
                 passed.add(ability);
                 log.append(ability).append(": 通过");
                 if (retries > 0) log.append("（连接重试 ").append(retries).append(" 次）");
@@ -110,6 +123,28 @@ final class PackValidator {
         StringBuilder encoded = new StringBuilder();
         for (String ability : passed) encoded.append('|').append(ability).append('|');
         return new Report(encoded.toString(), log.toString(), passed.contains("initialize"));
+    }
+
+    static void testWriteback(Context context, PackRegistry.Descriptor pack) throws Exception {
+        File dir = Files.createTempDirectory(context.getCacheDir().toPath(), "pack-writeback-").toFile();
+        try {
+            File entry = new File(dir, "fixture.py");
+            File existing = new File(dir, "existing.txt");
+            File created = new File(dir, "created.txt");
+            Files.write(existing.toPath(), "before".getBytes(StandardCharsets.UTF_8));
+            String script = "from pathlib import Path\n"
+                    + "p = Path('existing.txt')\n"
+                    + "p.write_text(p.read_text() + '-after')\n"
+                    + "Path('created.txt').write_text('ok')\n";
+            Files.write(entry.toPath(), script.getBytes(StandardCharsets.UTF_8));
+            JSONObject result = PackClient.invoke(context, pack, "run", dir, entry, 30);
+            if (!result.optBoolean("ok") || !created.isFile()
+                    || !"before-after".equals(new String(Files.readAllBytes(existing.toPath()), StandardCharsets.UTF_8))
+                    || !"ok".equals(new String(Files.readAllBytes(created.toPath()), StandardCharsets.UTF_8)))
+                throw new Exception("Python 文件写回验证未通过 " + result.optString("error"));
+        } finally {
+            WorkspaceFiles.removeMirror(dir);
+        }
     }
 
     private static void testOperation(Context context, PackRegistry.Descriptor pack,

@@ -16,7 +16,7 @@ public final class ArduinoInfoActivity extends Activity {
         content.addView(text);
         Button open=new Button(this);open.setText("打开主 IDE");open.setMinHeight(pad*3);
         open.setOnClickListener(v->{try{startActivity(new Intent().setClassName("com.example.pocketandroidide","com.example.pocketpythonide.IdeActivity"));}
-            catch(ActivityNotFoundException missing){Toast.makeText(this,"请先安装主 IDE 测试版",Toast.LENGTH_LONG).show();}});
+            catch(ActivityNotFoundException missing){Toast.makeText(this,"请先安装 Pocket Android IDE",Toast.LENGTH_LONG).show();}});
         content.addView(open);
         Button clear=new Button(this);clear.setText("清空增量编译缓存");clear.setMinHeight(pad*3);
         clear.setOnClickListener(v->{

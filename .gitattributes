@@ -10,3 +10,5 @@ gradlew text eol=lf
 # Preserve upstream license text and unified-patch context verbatim.
 *.patch -whitespace
 packs/arduino-esp32/src/main/assets/licenses/** -whitespace
+packs/arduino-esp32/src/main/assets/licenses/esp32-target.txt -text
+packs/python/src/main/assets/licenses/MPL-2.0.txt -text -whitespace
